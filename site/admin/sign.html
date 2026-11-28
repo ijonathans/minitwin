@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Counter sign · MINI TWIN Admin</title>
+<link rel="icon" href="../img/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700&family=Courgette&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --chalk: #F3EDE1; --green: #183E2C; --clay: #C4553A; --ball: #D3ED4D; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #d9d4c9; font-family: "DM Sans", system-ui, sans-serif; color: var(--green); }
+  .bar { display: flex; gap: .75rem; align-items: center; justify-content: center; padding: 1rem; flex-wrap: wrap; }
+  .bar button { font: 600 1rem "DM Sans", sans-serif; background: var(--green); color: var(--chalk); border: 0; border-radius: 999px; padding: .7rem 1.4rem; cursor: pointer; }
+  .bar span { font-size: .9rem; }
+  .sign { -webkit-print-color-adjust: exact; print-color-adjust: exact; width: 5in; height: 7in; margin: 0 auto 2rem; background: var(--chalk); position: relative; padding: .38in; display: flex; flex-direction: column; align-items: center; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.2); }
+  .sign::before, .sign::after { content: ""; position: absolute; border-radius: .22in; pointer-events: none; }
+  .sign::before { inset: .14in; border: 3px solid var(--green); }
+  .sign::after { inset: .22in; border: 1px solid rgba(24,62,44,.5); }
+  .wordmark { width: 1.9in; margin-top: .12in; }
+  h1 { font: 700 .34in/1.05 "Alegreya SC", serif; letter-spacing: .04em; margin-top: .2in; }
+  .sub { font-size: .15in; margin-top: .08in; max-width: 3.7in; line-height: 1.35; }
+  .show { display: flex; gap: .18in; align-items: center; margin-top: .2in; }
+  .photo { width: 1.95in; height: 2.44in; object-fit: cover; object-position: 50% 50%; border-radius: .14in; display: block; }
+  .scanbox { display: flex; flex-direction: column; align-items: center; }
+  .qr { width: 1.95in; height: 1.95in; background: #fff; border-radius: .14in; padding: .08in; }
+  .qr svg { width: 100%; height: 100%; display: block; }
+  .scan { font: 400 .2in "Courgette", cursive; color: var(--clay); margin-top: .1in; }
+  .price { margin-top: .06in; font-weight: 600; font-size: .15in; }
+  .at { margin-top: auto; font: 700 .12in "Alegreya SC", serif; letter-spacing: .14em; opacity: .8; }
+  .url { font-size: .12in; margin-top: .03in; opacity: .8; }
+  @page { size: 5in 7in; margin: 0; }
+  @media print { body { background: none; } .bar { display: none; } .sign { margin: 0; box-shadow: none; } }
+</style>
+</head>
+<body class="admin" hidden>
+<div class="bar"><button onclick="print()">Print sign</button><span>5 × 7 in. In the print dialog set margins to "None" and turn on background graphics.</span></div>
+<div class="sign" id="sign">
+  <img class="wordmark" src="../img/wordmark-green.png" alt="MINI TWIN, your racquet made mini">
+  <h1>Your racquet,<br>made mini</h1>
+  <p class="sub">A hand-finished keychain twin of your own racquet, matched to its paint, strings and grip.</p>
+  <div class="show">
+    <img class="photo" src="../img/2026-11-26-sign-photo-tight.jpg" alt="A Wilson Blade racquet resting on a tennis bag, with its matching MINI TWIN keychain clipped to the zipper">
+    <div class="scanbox">
+      <div class="qr" id="qr"></div>
+      <p class="scan">Scan to order yours</p>
+    </div>
+  </div>
+  <p class="price" id="price"></p>
+  <p class="at" id="at"></p>
+  <p class="url">minitwin.store</p>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
+<script src="../js/supabase-client.js"></script>
+<script src="admin.js"></script>
+<script>
+requireAdmin().then(async () => {
+  const id = new URLSearchParams(location.search).get("store");
+  const [{ data: st }, { data: prices }] = await Promise.all([
+    sb.from("stores").select("*").eq("id", id).maybeSingle(),
+    sb.from("products").select("price_cents").eq("active", true),
+  ]);
+  if (!st) { document.body.innerHTML = "<p style='padding:2rem'>Shop not found.</p>"; return; }
+  document.title = `${st.name} sign · MINI TWIN`;
+  $("#qr").innerHTML = qrSVG(storeLink(st.slug), { margin: 1 });
+  $("#at").textContent = `Available at ${st.name}`;
+  const min = Math.min(...(prices || []).map(p => p.price_cents));
+  $("#price").textContent = isFinite(min) ? `From ${usd(min)} · shipped to you` : "";
+});
+</script>
+</body>
+</html>

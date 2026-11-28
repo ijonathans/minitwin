@@ -1,0 +1,182 @@
+// Checkout: collects notes + racquet photos, creates the order server-side, then redirects to Stripe.
+const MAX_PHOTO_MB = 10;
+const EXT_TYPES = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif" };
+const photos = new Map(); // cart line key -> File
+let discount = null; // { code, percent, min_qty, expires_at } once the server accepts a code
+// A promo code with a minimum only counts while the cart has enough twins.
+const discountActive = () => discount && (!discount.min_qty || Cart.count() >= discount.min_qty) ? discount : null;
+const fileType = f => f.type || EXT_TYPES[(f.name.split(".").pop() || "").toLowerCase()] || "";
+// Contact + shipping details. Kept in sessionStorage (this tab only) so a buyer who goes back from Stripe doesn't retype them.
+const CONTACT_FIELDS = ["email", "phone", "name", "line1", "line2", "city", "state", "postal_code"];
+const CONTACT_KEY = "minitwin-contact";
+function readContact(form) {
+  const v = Object.fromEntries(CONTACT_FIELDS.map(k => [k, (form.elements[k]?.value || "").trim().replace(/\s+/g, " ")]));
+  const digits = v.phone.replace(/\D/g, "");
+  const checks = [
+    ["email", /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email), "Please enter a valid email address."],
+    ["phone", digits.length === 10 || (digits.length === 11 && digits[0] === "1"), "Please enter a 10-digit US phone number."],
+    ["name", v.name.length >= 2, "Please enter your full name."],
+    ["line1", !!v.line1, "Please enter your street address."],
+    ["city", !!v.city, "Please enter your city."],
+    ["state", /^[A-Z]{2}$/.test(v.state), "Please choose your state."],
+    ["postal_code", /^\d{5}(-\d{4})?$/.test(v.postal_code), "Please enter a valid 5-digit ZIP code."],
+  ];
+  const bad = checks.find(([, ok]) => !ok);
+  return bad ? { field: bad[0], error: bad[2] } : { customer: v };
+}
+function showError(form, field, msg) {
+  const box = document.getElementById("co-error");
+  form.querySelectorAll("[aria-invalid]").forEach(el => el.removeAttribute("aria-invalid"));
+  if (!msg) { box.hidden = true; return; }
+  box.textContent = msg; box.hidden = false;
+  const el = field && form.elements[field];
+  if (el) { el.setAttribute("aria-invalid", "true"); el.focus(); }
+}
+
+const escHTML = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function renderSummary() {
+  const l = document.getElementById("co-lines"); if (!l) return;
+  l.innerHTML = Cart.linesHTML(false);
+  document.getElementById("co-totals").innerHTML = Cart.totalsHTML(discountActive());
+  if (discount) codeStatus();
+  document.getElementById("pay-btn").disabled = !Cart.items.length;
+  renderPhotoFields();
+}
+
+let photoKeys = "";
+function renderPhotoFields() {
+  const wrap = document.getElementById("photo-fields");
+  const need = Cart.items.filter(l => Cart.needsPhoto(l));
+  const keys = need.map(l => `${l.key}:${l.qty}`).join(",");
+  if (keys === photoKeys) return; // don't wipe chosen files on unrelated cart changes
+  photoKeys = keys;
+  wrap.innerHTML = need.map((l, i) => {
+    const p = PRODUCTS.find(x => x.id === l.id), f = photos.get(l.key);
+    return `<label>Racquet photo${need.length > 1 ? ` #${i + 1}` : ""}: ${escHTML(p.name)} <span class="muted">(${Cart.describe(l.opts)})</span>
+      <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" data-key="${escHTML(l.key)}">
+      ${l.qty > 1 ? `<span class="line-warn">Qty ${l.qty}: we'll make ${l.qty} identical twins of this one racquet. Different racquet? Add the Custom Twin again from the shop so it gets its own photo.</span>` : ""}
+      <span class="notice" data-status="${escHTML(l.key)}">${f ? `Selected: ${escHTML(f.name)}` : `Show the full racquet so we can match the paint job, strings and grip. JPG, PNG or HEIC, up to ${MAX_PHOTO_MB} MB.`}</span></label>`;
+  }).join("");
+}
+
+document.addEventListener("change", e => {
+  const input = e.target.closest("#photo-fields input[type=file]"); if (!input) return;
+  const f = input.files[0], status = document.querySelector(`[data-status="${CSS.escape(input.dataset.key)}"]`);
+  if (!f) { photos.delete(input.dataset.key); return; }
+  if (!fileType(f)) { input.value = ""; toast("Please choose a JPG, PNG, WEBP or HEIC photo"); return; }
+  if (f.size > MAX_PHOTO_MB * 1024 * 1024) { input.value = ""; toast(`Photo must be under ${MAX_PHOTO_MB} MB`); return; }
+  photos.set(input.dataset.key, f);
+  status.textContent = `Selected: ${f.name}`;
+});
+
+// Thank-you codes: checked live with the server; only marked used once payment succeeds.
+async function applyCode(raw, quiet = false) {
+  const status = document.getElementById("code-status"), input = document.getElementById("code-input"), btn = document.getElementById("code-btn");
+  const code = (raw || "").trim().toUpperCase().replace(/\s+/g, "");
+  if (!code) return;
+  btn.disabled = true; status.textContent = "Checking code...";
+  let msg = "Could not check the code right now. Please try again.";
+  try {
+    const { data, error } = await sb.functions.invoke("create-checkout", { body: { action: "check_code", code, qty: Cart.count() } });
+    if (error) { try { msg = (await error.context.json()).error || msg; } catch {} throw new Error(msg); }
+    discount = { code: data.code, percent: data.percent, min_qty: data.min_qty || null, expires_at: data.expires_at || null };
+    try { localStorage.setItem(CODE_KEY, data.code); } catch {}
+    input.value = data.code; input.readOnly = true;
+    btn.textContent = "Remove";
+  } catch (e) {
+    discount = null; input.readOnly = false; btn.textContent = "Apply";
+    try { localStorage.removeItem(CODE_KEY); } catch {}
+    status.textContent = quiet ? "" : e.message;
+  }
+  btn.disabled = false; renderSummary();
+}
+// Status line under the code box (also re-shown when the cart changes).
+function codeStatus() {
+  const status = document.getElementById("code-status");
+  if (!discount) { status.textContent = ""; return; }
+  const until = discount.expires_at ? new Date(discount.expires_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : null;
+  const short = discount.min_qty ? discount.min_qty - Cart.count() : 0;
+  status.innerHTML = short > 0
+    ? `<span class="field-error">${escHTML(discount.code)} needs at least ${discount.min_qty} twins. Add ${short} more to get ${discount.percent}% off.</span>`
+    : `<strong>${escHTML(discount.code)} applied: ${discount.percent}% off your twins.</strong>${until ? ` Valid until ${until}.` : ""}`;
+}
+
+function removeCode() {
+  discount = null;
+  try { localStorage.removeItem(CODE_KEY); } catch {}
+  const input = document.getElementById("code-input");
+  input.value = ""; input.readOnly = false;
+  document.getElementById("code-btn").textContent = "Apply";
+  document.getElementById("code-status").textContent = "";
+  renderSummary();
+}
+
+document.addEventListener("cart:change", renderSummary);
+document.addEventListener("catalog:ready", () => { photoKeys = ""; renderSummary(); });
+
+document.addEventListener("DOMContentLoaded", () => {
+  if (new URLSearchParams(location.search).get("canceled")) document.getElementById("canceled-banner").hidden = false;
+
+  const form = document.getElementById("checkout-form");
+  document.getElementById("code-btn").addEventListener("click", () => discount ? removeCode() : applyCode(document.getElementById("code-input").value));
+  document.getElementById("code-input").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (!discount) applyCode(e.target.value); } });
+  if (savedCode()) applyCode(savedCode(), false);
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(CONTACT_KEY) || "{}");
+    for (const k of CONTACT_FIELDS) if (saved[k] && form.elements[k]) form.elements[k].value = saved[k];
+  } catch {}
+  form.addEventListener("input", e => {
+    if (e.target.getAttribute("aria-invalid")) showError(form);
+    if (!CONTACT_FIELDS.includes(e.target.name)) return;
+    try { sessionStorage.setItem(CONTACT_KEY, JSON.stringify(Object.fromEntries(CONTACT_FIELDS.map(k => [k, form.elements[k].value])))); } catch {}
+  });
+
+  document.getElementById("checkout-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const btn = document.getElementById("pay-btn");
+    if (!Cart.items.length) return toast("Your cart is empty");
+    if (!sb) return toast("Checkout is unavailable right now. Please try again shortly.");
+    const { customer, field, error: contactError } = readContact(e.target);
+    if (contactError) return showError(e.target, field, contactError);
+    showError(e.target);
+    const missing = Cart.items.find(l => Cart.needsPhoto(l) && !photos.get(l.key));
+    if (missing) {
+      toast("Please add a photo of your racquet");
+      document.querySelector(`#photo-fields input[data-key="${CSS.escape(missing.key)}"]`)?.focus();
+      return;
+    }
+
+    Track.send("pay_click");
+    const lines = [...Cart.items];
+    const items = lines.map(l => {
+      const f = photos.get(l.key);
+      return { product_id: l.id, strings: l.opts.strings, grip_brand: l.opts.grip_brand || null, grip: l.opts.grip, finish: l.opts.finish, qty: l.qty,
+               photo: f ? { type: fileType(f) } : undefined };
+    });
+    const label = btn.textContent;
+    btn.disabled = true; btn.textContent = "Preparing secure checkout...";
+    try {
+      const { data, error } = await sb.functions.invoke("create-checkout", {
+        body: { items, customer, notes: new FormData(e.target).get("notes") || null,
+                discount_code: discountActive()?.code || null, store: storeRef() },
+      });
+      if (error) {
+        let msg = "Something went wrong. Please try again.";
+        try { msg = (await error.context.json()).error || msg; } catch {}
+        throw new Error(msg);
+      }
+      for (const u of data.uploads || []) {
+        btn.textContent = "Uploading your photo...";
+        const f = photos.get(lines[u.index].key);
+        const { error: upErr } = await sb.storage.from("racquet-photos").uploadToSignedUrl(u.path, u.token, f, { contentType: fileType(f) });
+        if (upErr) throw new Error("Photo upload failed. Please try again.");
+      }
+      btn.textContent = "Redirecting to Stripe...";
+      location.href = data.url;
+    } catch (err) {
+      showError(e.target, null, err.message);
+      btn.disabled = false; btn.textContent = label;
+    }
+  });
+});

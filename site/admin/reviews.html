@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Reviews · MINI TWIN Admin</title>
+<link rel="icon" href="../img/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin" hidden>
+<header class="admin-bar"><div class="container">
+  <a class="brand" href="index.html">MINI TWIN · Admin</a>
+  <nav><a href="index.html">Orders</a><a href="products.html">Products</a><a href="stores.html">Stores</a><a href="discounts.html">Discounts</a><a href="reviews.html" aria-current="page">Reviews</a><a href="analytics.html">Analytics</a><a href="../oncourt.html" target="_blank">View On court page ↗</a>
+    <span class="muted" id="who" style="font-size:.85rem"></span><button id="signout">Sign out</button></nav>
+</div></header>
+
+<main><div class="container">
+  <h1>Reviews &amp; Instagram</h1>
+  <p class="muted" style="margin-bottom:1rem">Posts here appear on the public <a href="../oncourt.html" target="_blank">On court</a> page, and the first 4 appear on the Shop page. Lower "Order" numbers show first. Untick <strong>Visible</strong> to hide a post without deleting it.</p>
+
+  <h2 style="margin-top:0">Add a post or review</h2>
+  <form class="form card-box" id="add-post" novalidate>
+    <div class="form-2">
+      <label>Type<select name="kind"><option value="instagram">Instagram post</option><option value="review">Customer review</option></select></label>
+      <label>Name or @handle<input name="author" maxlength="80" placeholder="e.g. @sam.tennis or Sam L."></label>
+      <label>Stars (optional)<select name="rating"><option value="">No stars</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
+    </div>
+    <label>Quote or caption<textarea name="body" rows="3" maxlength="600" placeholder="What they said, e.g. “Looks exactly like my Blade, strings and all.”"></textarea></label>
+    <div class="form-2">
+      <label>Photo (screenshot or picture; resized automatically)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+      <label>Link to the post (optional, must start with https://)<input name="link" type="url" maxlength="300" placeholder="https://www.instagram.com/p/..."></label>
+    </div>
+    <p class="notice">Only post photos and words you have permission to use. For Instagram, ask the person first or repost from your own account.</p>
+    <button class="btn btn-green" id="add-btn">Add to On court</button>
+  </form>
+
+  <h2>Posts</h2>
+  <div class="post-admin-list" id="rows"><p class="muted">Loading…</p></div>
+</div></main>
+
+<div class="savebar" id="savebar" hidden role="region" aria-label="Unsaved changes">
+  <div class="container"><span id="savebar-count"></span>
+    <div class="savebar-actions"><button class="btn btn-ghost" id="discard">Discard</button><button class="btn" id="save-all">Save all changes</button></div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/supabase-client.js"></script>
+<script src="admin.js"></script>
+<script>
+const BUCKET = "community-images", MAX_SIDE = 1400;
+let posts = [];
+const https = u => /^https:\/\//.test(u || "");
+
+async function resizeImage(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => null);
+  if (!bmp) throw new Error(`${file.name}: can't read this image. Use JPG, PNG or WEBP.`);
+  const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+  const c = Object.assign(document.createElement("canvas"), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+}
+async function uploadPhoto(file) {
+  const blob = await resizeImage(file);
+  const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg" });
+  if (error) throw error;
+  return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+}
+const pathOf = url => { const m = (url || "").split(`/object/public/${BUCKET}/`)[1]; return m ? decodeURIComponent(m.split("?")[0]) : null; };
+
+async function load() {
+  const { data, error } = await sb.from("community_posts").select("*").order("sort").order("created_at", { ascending: false });
+  if (error) return toast(error.message);
+  posts = data; draw(); markDirty();
+}
+
+function draw() {
+  $("#rows").innerHTML = posts.length ? posts.map(p => `
+    <article class="post-admin${p.active ? "" : " hidden-post"}" data-id="${p.id}">
+      <div class="pa-photo">${p.image_url ? `<img src="${esc(p.image_url)}" alt="">` : `<div class="pa-nophoto">No photo</div>`}
+        <label class="btn btn-sm btn-ghost pa-replace">${p.image_url ? "Replace photo" : "Add photo"}<input type="file" accept="image/jpeg,image/png,image/webp" hidden data-act="photo"></label></div>
+      <div class="pa-fields">
+        <label class="fld">Type<select name="kind"><option value="instagram" ${p.kind === "instagram" ? "selected" : ""}>Instagram</option><option value="review" ${p.kind === "review" ? "selected" : ""}>Review</option></select></label>
+        <label class="fld">Name or @handle<input name="author" maxlength="80" value="${esc(p.author || "")}"></label>
+        <label class="fld">Stars<select name="rating"><option value="">None</option>${[5, 4, 3, 2, 1].map(n => `<option ${p.rating === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+        <label class="fld">Order<input name="sort" type="number" inputmode="numeric" value="${p.sort}"></label>
+        <label class="fld pa-body">Quote or caption<textarea name="body" rows="2" maxlength="600">${esc(p.body || "")}</textarea></label>
+        <label class="fld pa-link">Link<input name="link" type="url" maxlength="300" value="${esc(p.link || "")}" placeholder="https://..."></label>
+        <label class="check"><input type="checkbox" name="active" ${p.active ? "checked" : ""}> Visible</label>
+      </div>
+      <div class="pa-actions"><span class="unsaved-tag">Unsaved</span>
+        <button type="button" class="btn btn-sm btn-ghost danger" data-act="delete">Delete</button></div>
+    </article>`).join("") : `<p class="card-box muted">No posts yet. Add your first one above.</p>`;
+}
+
+// ---- unsaved edits + Save all ----
+const rowValues = el => {
+  const f = n => el.querySelector(`[name=${n}]`);
+  return { kind: f("kind").value, author: f("author").value.trim() || null, rating: f("rating").value ? Number(f("rating").value) : null,
+           sort: Number(f("sort").value) || 0, body: f("body").value.trim() || null, link: f("link").value.trim() || null, active: f("active").checked };
+};
+const changed = el => {
+  const p = posts.find(x => String(x.id) === el.dataset.id), v = rowValues(el);
+  return Object.keys(v).some(k => (v[k] ?? null) !== (p[k] ?? null));
+};
+function markDirty() {
+  let n = 0;
+  $$(".post-admin").forEach(el => { const d = changed(el); el.classList.toggle("dirty", d); n += d; });
+  $("#savebar").hidden = !n; document.body.classList.toggle("has-savebar", !!n);
+  $("#savebar-count").textContent = `${n} unsaved change${n === 1 ? "" : "s"}`;
+  return n;
+}
+async function saveAll() {
+  const dirty = $$(".post-admin.dirty");
+  for (const el of dirty) {
+    const v = rowValues(el);
+    if (v.link && !https(v.link)) { toast("Links must start with https://"); el.querySelector("[name=link]").focus(); return; }
+  }
+  $("#save-all").disabled = true;
+  for (const el of dirty) {
+    const { error } = await sb.from("community_posts").update(rowValues(el)).eq("id", el.dataset.id);
+    if (error) { toast(error.message); $("#save-all").disabled = false; return; }
+  }
+  $("#save-all").disabled = false; toast(`Saved ${dirty.length} post${dirty.length === 1 ? "" : "s"}`); load();
+}
+
+requireAdmin().then(() => {
+  $("#add-post").addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = e.target, file = f.elements.photo.files[0];
+    const row = { kind: f.elements.kind.value, author: f.elements.author.value.trim() || null, body: f.elements.body.value.trim() || null,
+                  rating: f.elements.rating.value ? Number(f.elements.rating.value) : null, link: f.elements.link.value.trim() || null };
+    if (!file && !row.body) return toast("Add a photo or a quote");
+    if (row.link && !https(row.link)) return toast("The link must start with https://");
+    const btn = $("#add-btn"); btn.disabled = true; btn.textContent = "Adding…";
+    try {
+      if (file) row.image_url = await uploadPhoto(file);
+      const top = posts.length ? Math.min(...posts.map(p => p.sort)) : 100;
+      const { error } = await sb.from("community_posts").insert({ ...row, sort: top - 1 });
+      if (error) throw error;
+      f.reset(); toast("Added. It's live on the On court page."); load();
+    } catch (err) { toast(err.message); }
+    btn.disabled = false; btn.textContent = "Add to On court";
+  });
+
+  $("#rows").addEventListener("input", markDirty);
+  $("#rows").addEventListener("change", async e => {
+    if (e.target.dataset.act !== "photo") return markDirty();
+    const el = e.target.closest(".post-admin"), p = posts.find(x => String(x.id) === el.dataset.id), file = e.target.files[0];
+    if (!file) return;
+    if (markDirty() && !confirm("You have unsaved edits. Replacing the photo reloads the list and discards them. Continue?")) return;
+    try {
+      toast("Uploading…");
+      const url = await uploadPhoto(file);
+      const { error } = await sb.from("community_posts").update({ image_url: url }).eq("id", p.id);
+      if (error) throw error;
+      const old = pathOf(p.image_url); if (old) await sb.storage.from(BUCKET).remove([old]);
+      toast("Photo updated"); load();
+    } catch (err) { toast(err.message); }
+  });
+  $("#rows").addEventListener("click", async e => {
+    if (e.target.dataset.act !== "delete") return;
+    const el = e.target.closest(".post-admin"), p = posts.find(x => String(x.id) === el.dataset.id);
+    if (!confirm(`Delete this ${p.kind === "instagram" ? "post" : "review"}${p.author ? ` from ${p.author}` : ""}? This can't be undone.\n(To hide it for now, untick Visible instead.)`)) return;
+    const { error } = await sb.from("community_posts").delete().eq("id", p.id);
+    if (error) return toast(error.message);
+    const old = pathOf(p.image_url); if (old) await sb.storage.from(BUCKET).remove([old]);
+    toast("Deleted"); load();
+  });
+  $("#save-all").addEventListener("click", saveAll);
+  $("#discard").addEventListener("click", () => { draw(); markDirty(); });
+  window.addEventListener("beforeunload", e => { if (!$("#savebar").hidden) { e.preventDefault(); e.returnValue = ""; } });
+  load();
+});
+</script>
+</body>
+</html>

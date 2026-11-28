@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Orders · MINI TWIN Admin</title>
+<link rel="icon" href="../img/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin" hidden>
+<header class="admin-bar"><div class="container">
+  <a class="brand" href="index.html">MINI TWIN · Admin</a>
+  <nav><a href="index.html" aria-current="page">Orders</a><a href="products.html">Products</a><a href="stores.html">Stores</a><a href="discounts.html">Discounts</a><a href="reviews.html">Reviews</a><a href="analytics.html">Analytics</a><a href="../index.html" target="_blank">View store ↗</a>
+    <span class="muted" id="who" style="font-size:.85rem"></span><button id="signout">Sign out</button></nav>
+</div></header>
+
+<main><div class="container">
+  <h1>Orders</h1>
+  <div class="stats">
+    <div class="stat"><b id="s-todo">–</b><span>To make (paid)</span></div>
+    <div class="stat"><b id="s-printing">–</b><span>Printing</span></div>
+    <div class="stat"><b id="s-rev">–</b><span>Revenue, last 30 days</span></div>
+    <div class="stat"><b id="s-count">–</b><span>Paid orders, last 30 days</span></div>
+  </div>
+
+  <div class="toolbar">
+    <div class="filters" id="status-filter" style="margin:0"></div>
+    <span class="spacer"></span>
+    <select id="store-filter" aria-label="Filter by shop"><option value="">All sources</option><option value="none">Online (no shop)</option></select>
+    <input type="search" id="q" placeholder="Search order #, name, email, code" aria-label="Search orders">
+    <button class="btn btn-sm btn-ghost" id="refresh">Refresh</button>
+    <button class="btn btn-sm btn-green" id="export">Export CSV</button>
+  </div>
+
+  <div class="tbl-wrap"><table class="tbl stack">
+    <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th></tr></thead>
+    <tbody id="rows"><tr class="empty-row"><td colspan="6">Loading…</td></tr></tbody>
+  </table></div>
+</div></main>
+
+<div class="overlay" id="overlay"></div>
+<aside class="panel" id="panel" aria-hidden="true">
+  <div class="panel-head"><h2 style="margin:0" id="p-title">Order</h2><button class="icon-btn" id="p-close" aria-label="Close">✕</button></div>
+  <div class="panel-body" id="p-body"></div>
+</aside>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/supabase-client.js"></script>
+<script src="admin.js"></script>
+<script>
+const showOpt = v => typeof v === "string" && v.startsWith("Other: ") ? `${v.slice(7)} (custom)` : (v ?? "");
+const FILTERS = { active: ["paid", "printing"], all: STATUSES, ...Object.fromEntries(STATUSES.map(s => [s, [s]])) };
+const FILTER_LABEL = { active: "To do", all: "All", ...STATUS_LABEL };
+let filter = "active", orders = [], storeFilter = new URLSearchParams(location.search).get("store") || "";
+const codeFilter = (new URLSearchParams(location.search).get("code") || "").toUpperCase(); // from Discounts → "Orders"
+const PAID = ["paid", "printing", "shipped"];
+const ORDER_SELECT = "*, order_items(*), store:stores(id, name, slug), thanks:discount_codes!discount_codes_order_id_fkey(code, percent, expires_at, used_at, used_order_id)";
+const one = v => Array.isArray(v) ? v[0] : v;
+const codeState = c => !c ? null : c.used_at ? "used" : c.expires_at && new Date(c.expires_at) < new Date() ? "expired" : "unused";
+
+async function load() {
+  let q = sb.from("orders").select(ORDER_SELECT).in("status", FILTERS[filter]);
+  if (storeFilter === "none") q = q.is("store_id", null);
+  else if (storeFilter) q = q.eq("store_id", storeFilter);
+  if (codeFilter) q = q.eq("discount_code", codeFilter);
+  const { data, error } = await q.order("created_at", { ascending: false }).limit(500);
+  if (error) return toast(error.message);
+  orders = data; draw(); stats();
+}
+
+async function stats() {
+  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  const [todo, printing, recent] = await Promise.all([
+    sb.from("orders").select("id", { count: "exact", head: true }).eq("status", "paid"),
+    sb.from("orders").select("id", { count: "exact", head: true }).eq("status", "printing"),
+    sb.from("orders").select("total_cents").in("status", ["paid", "printing", "shipped"]).gte("paid_at", since),
+  ]);
+  $("#s-todo").textContent = todo.count ?? 0;
+  $("#s-printing").textContent = printing.count ?? 0;
+  $("#s-rev").textContent = usd((recent.data || []).reduce((n, o) => n + o.total_cents, 0));
+  $("#s-count").textContent = (recent.data || []).length;
+}
+
+function visible() {
+  const q = $("#q").value.trim().toLowerCase().replace(/^mt-/, "");
+  return !q ? orders : orders.filter(o =>
+    String(o.order_number).includes(q) || (o.email || "").toLowerCase().includes(q) || (o.customer_name || "").toLowerCase().includes(q)
+    || (o.discount_code || "").toLowerCase().includes(q) || (one(o.thanks)?.code || "").toLowerCase().includes(q));
+}
+
+function draw() {
+  const list = visible();
+  $("#rows").innerHTML = list.length ? list.map(o => `
+    <tr class="clickable" data-id="${o.id}" tabindex="0">
+      <td data-label="Order"><strong>MT-${o.order_number}</strong>${o.order_items.some(i => i.photo_path) ? ' <span class="muted" style="font-size:.8rem">· photo</span>' : ""}${o.store ? `<span class="src-badge" title="Ordered through this shop's QR code">${esc(o.store.name)}</span>` : ""}${o.discount_code ? `<span class="src-badge" title="Used a thank-you code">−${usd(o.discount_cents)}</span>` : ""}</td>
+      <td data-label="Date">${fmtDate(o.paid_at || o.created_at)}</td>
+      <td data-label="Customer">${esc(o.customer_name || "—")}<br><span class="muted" style="font-size:.8rem">${esc(o.email || "")}</span></td>
+      <td data-label="Items">${o.order_items.reduce((n, i) => n + i.qty, 0)}</td>
+      <td data-label="Total">${usd(o.total_cents)}</td>
+      <td data-label="Status"><span class="badge ${o.status}">${STATUS_LABEL[o.status]}</span></td>
+    </tr>`).join("") : `<tr class="empty-row"><td colspan="6">No orders here yet.</td></tr>`;
+}
+
+function stripeLink(o) {
+  if (!o.stripe_payment_intent) return "";
+  const test = (o.stripe_session_id || "").startsWith("cs_test_") ? "test/" : "";
+  return `<a href="https://dashboard.stripe.com/${test}payments/${esc(o.stripe_payment_intent)}" target="_blank" rel="noopener">View payment in Stripe ↗</a>`;
+}
+
+async function openOrder(id) {
+  let o = orders.find(x => x.id === id);
+  if (!o) { const { data } = await sb.from("orders").select(ORDER_SELECT).eq("id", id).maybeSingle(); o = data; }
+  if (!o) return toast("Order not found");
+  history.replaceState(null, "", `#${id}`);
+  const a = o.shipping_address || {};
+  const paths = o.order_items.map(i => i.photo_path).filter(Boolean);
+  const signed = paths.length ? (await sb.storage.from("racquet-photos").createSignedUrls(paths, 3600)).data || [] : [];
+  const urlFor = p => signed.find(s => s.path === p)?.signedUrl;
+
+  // Thank-you code this order earned, and the code it used (with links to the related orders).
+  const tk = one(o.thanks), state = codeState(tk);
+  const [usedBy, codeFrom] = await Promise.all([
+    tk?.used_order_id ? sb.from("orders").select("id, order_number").eq("id", tk.used_order_id).maybeSingle() : { data: null },
+    o.discount_code ? sb.from("discount_codes").select("order_id, kind").eq("code", o.discount_code).maybeSingle() : { data: null },
+  ]);
+  const fromOrder = codeFrom.data?.order_id ? (await sb.from("orders").select("id, order_number").eq("id", codeFrom.data.order_id).maybeSingle()).data : null;
+  const orderLink = x => x ? `<a href="#${x.id}" data-open="${x.id}">MT-${x.order_number}</a>` : "another order";
+  const until = tk?.expires_at ? new Date(tk.expires_at).toLocaleDateString() : null;
+  const codeHTML = `<div><h3>Thank-you card code</h3><div class="code-card">
+      ${tk ? `<div><span class="code">${esc(tk.code)}</span><span class="badge ${state === "unused" ? "paid" : state === "used" ? "shipped" : "cancelled"}">${state === "unused" ? "Active, not used yet" : state === "used" ? "Used" : "Voided (order refunded)"}</span></div>
+        <div class="muted" style="font-size:.88rem">${tk.percent}% off for a friend · one use · no expiry${state === "used" ? ` · used on ${orderLink(usedBy.data)}` : ""}</div>
+        <div class="row"><button type="button" class="btn btn-sm btn-ghost" id="copy-code">Copy code</button>${state === "unused" ? `<button type="button" class="btn btn-sm btn-ghost danger" id="unlink-code">Unlink</button>` : ""}</div>`
+      : PAID.includes(o.status)
+        ? `<form class="row" id="link-code"><input id="link-input" maxlength="20" placeholder="TWIN-XXXXX" autocomplete="off" spellcheck="false" aria-label="Card code" style="text-transform:uppercase;max-width:200px;background:#fff">
+             <button class="btn btn-sm btn-green">Link card code</button></form>
+           <div class="muted" style="font-size:.85rem">Type the code printed on the card you're putting in this package. It starts working once linked.</div>`
+        : `<div class="muted" style="font-size:.9rem">You can link a card code once this order is paid.</div>`}
+      <div><a href="card.html" target="_blank" rel="noopener" style="font-size:.85rem">Print a batch of cards ↗</a></div>
+    </div></div>`;
+
+  $("#p-title").textContent = `MT-${o.order_number}`;
+  $("#p-body").innerHTML = `
+    <div><span class="badge ${o.status}">${STATUS_LABEL[o.status]}</span>
+      <span class="muted" style="font-size:.85rem;margin-left:.5rem">Placed ${fmtDate(o.created_at)}${o.paid_at ? ` · Paid ${fmtDate(o.paid_at)}` : ""}${o.shipped_at ? ` · Shipped ${fmtDate(o.shipped_at)}` : ""}</span></div>
+    <div><h3>Items</h3>${o.order_items.map(i => `
+      <div class="item-row"><div><strong>${esc(i.product_name)}</strong> × ${i.qty}
+        <div class="meta">Strings: ${esc(showOpt(i.strings))} · Grip: ${i.grip_brand ? `${esc(showOpt(i.grip_brand))}, ` : ""}${esc(showOpt(i.grip))}${i.finish && i.finish !== "Standard" ? ` · ${esc(i.finish)}` : ""}</div>
+        ${i.photo_path ? (urlFor(i.photo_path)
+          ? `<div class="photo-thumb"><a href="${urlFor(i.photo_path)}" target="_blank" rel="noopener"><img src="${urlFor(i.photo_path)}" alt="Customer racquet photo"></a></div>`
+          : `<div class="meta">Photo not uploaded</div>`) : ""}
+      </div><div>${usd(i.unit_price_cents * i.qty)}</div></div>`).join("")}
+      ${o.discount_cents ? `<div class="item-row"><div>Discount: code ${esc(o.discount_code)} <span class="muted" style="font-size:.85rem">(${codeFrom.data?.kind === "promo" ? `promo code · <a href="discounts.html">Discounts</a>` : `from ${orderLink(fromOrder)}`})</span></div><div>−${usd(o.discount_cents)}</div></div>` : ""}
+      <div class="item-row"><div>Shipping</div><div>${o.shipping_cents ? usd(o.shipping_cents) : "Free"}</div></div>
+      <div class="item-row"><div><strong>Total</strong></div><div><strong>${usd(o.total_cents)}</strong></div></div>
+      <div style="margin-top:.5rem">${stripeLink(o)}</div></div>
+    ${o.store ? `<div><h3>Source</h3><p>Ordered through <strong>${esc(o.store.name)}</strong>'s QR code · <a href="stores.html">Stores</a></p></div>` : ""}
+    ${codeHTML}
+    <div><h3>Customer</h3><p>${esc(o.customer_name || "—")}<br>${o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ""}${o.phone ? `<br>${esc(o.phone)}` : ""}</p></div>
+    <div><h3>Ship to</h3><p>${[a.line1, a.line2, [a.city, a.state, a.postal_code].filter(Boolean).join(" "), a.country].filter(Boolean).map(esc).join("<br>") || "—"}</p></div>
+    ${o.notes ? `<div><h3>Customer notes</h3><p style="white-space:pre-wrap">${esc(o.notes)}</p></div>` : ""}
+    <form class="form card-box" id="edit">
+      <label>Status<select name="status">${STATUSES.map(s => `<option value="${s}" ${s === o.status ? "selected" : ""}>${STATUS_LABEL[s]}</option>`).join("")}</select></label>
+      <div class="ship-fields" id="ship-fields" ${o.status === "shipped" ? "" : "hidden"}>
+        <div class="ship-row">
+          <label>Carrier<select name="carrier"><option value="">Auto-detect</option>${["usps", "ups", "fedex", "other"].map(c => `<option value="${c}" ${o.carrier === c ? "selected" : ""}>${CARRIER_NAMES[c]}</option>`).join("")}</select></label>
+          <label class="ship-num">Tracking number<input name="tracking_number" value="${esc(o.tracking_number || "")}" autocomplete="off" spellcheck="false" placeholder="Paste from the shipping label"></label>
+          <button type="button" class="btn btn-green" id="track-check">Check ↗</button>
+        </div>
+        <p class="notice" id="carrier-hint" aria-live="polite"></p>
+        <div class="ship-photos">
+          <div class="ship-photos-head"><strong>Photos of the finished twin</strong> <span class="muted">(optional, up to 4, shown in the email)</span></div>
+          <div class="ship-thumbs" id="ship-thumbs"></div>
+          <label class="btn btn-sm btn-ghost ship-add" id="ship-add">Add photos<input type="file" id="ship-files" accept="image/jpeg,image/png,image/webp" multiple hidden></label>
+        </div>
+        <label class="check"><input type="checkbox" name="notify" ${o.shipped_email_at ? "" : "checked"}> ${o.shipped_email_at
+          ? `Send the shipping email again <span class="muted">(sent ${fmtDate(o.shipped_email_at)})</span>`
+          : `Email ${o.email ? esc(o.email) : "the customer"} their tracking number and photos when I save`}</label>
+      </div>
+      <label>Internal notes<textarea name="admin_notes" rows="3">${esc(o.admin_notes || "")}</textarea></label>
+      <button class="btn btn-green" id="save-order">Save changes</button>
+      <p class="notice">Refunds are issued in Stripe; the order updates to Refunded automatically.</p>
+    </form>`;
+
+  $("#copy-code")?.addEventListener("click", () => copyText(tk.code, "Code copied"));
+  $("#link-code")?.addEventListener("submit", async e => {
+    e.preventDefault();
+    const code = $("#link-input").value.trim().toUpperCase().replace(/\s+/g, "");
+    if (!/^[A-Z0-9-]{4,20}$/.test(code)) return toast("Type the code from the card, e.g. TWIN-7KQ2X");
+    const { data: c } = await sb.from("discount_codes").select("code, kind, order_id, used_at").eq("code", code).maybeSingle();
+    if (!c || c.kind !== "thank_you") return toast("No printed card has that code. Check for typos.");
+    if (c.order_id) {
+      const { data: other } = await sb.from("orders").select("order_number").eq("id", c.order_id).maybeSingle();
+      return toast(`That code is already linked to MT-${other?.order_number ?? "?"}`);
+    }
+    const { data: done, error } = await sb.from("discount_codes").update({ order_id: o.id, linked_at: new Date().toISOString() })
+      .eq("code", code).is("order_id", null).select("code");
+    if (error) return toast(error.code === "23505" ? "This order already has a card code. Unlink it first." : error.message);
+    if (!done?.length) return toast("Couldn't link that code. Refresh and try again.");
+    toast(`${code} linked to MT-${o.order_number}. It works now.`);
+    await load(); openOrder(o.id);
+  });
+  $("#unlink-code")?.addEventListener("click", async () => {
+    if (!confirm(`Unlink ${tk.code} from MT-${o.order_number}? The code stops working until you link it to an order again.`)) return;
+    const { error } = await sb.from("discount_codes").update({ order_id: null, linked_at: null }).eq("code", tk.code).is("used_at", null);
+    if (error) return toast(error.message);
+    toast(`${tk.code} unlinked`); await load(); openOrder(o.id);
+  });
+  $$("#p-body [data-open]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); openOrder(a.dataset.open); }));
+  // Shipping photos: existing (stored) + new (picked, uploaded on save) + removed (deleted on save).
+  const SHIP_MAX = 4;
+  let shipKeep = [...(o.shipped_photos || [])], shipNew = [], shipRemoved = [];
+  const shipSigned = shipKeep.length ? Object.fromEntries(((await sb.storage.from("shipped-photos").createSignedUrls(shipKeep, 3600)).data || []).map(x => [x.path, x.signedUrl])) : {};
+  const drawShipPhotos = () => {
+    const thumbs = [
+      ...shipKeep.map((path, i) => `<figure class="ship-thumb"><img src="${esc(shipSigned[path] || "")}" alt="Shipping photo ${i + 1}"><button type="button" class="ship-x" data-keep="${i}" aria-label="Remove photo ${i + 1}">×</button></figure>`),
+      ...shipNew.map((n, i) => `<figure class="ship-thumb new"><img src="${n.url}" alt="New photo ${i + 1}"><span class="ship-new">New</span><button type="button" class="ship-x" data-new="${i}" aria-label="Remove new photo ${i + 1}">×</button></figure>`),
+    ];
+    $("#ship-thumbs").innerHTML = thumbs.join("");
+    $("#ship-add").hidden = shipKeep.length + shipNew.length >= SHIP_MAX;
+  };
+  drawShipPhotos();
+  $("#ship-files").addEventListener("change", e => {
+    const room = SHIP_MAX - shipKeep.length - shipNew.length;
+    const files = [...e.target.files].filter(f => /^image\/(jpeg|png|webp)$/.test(f.type));
+    if (files.length < e.target.files.length) toast("Use JPG, PNG or WEBP photos");
+    if (files.length > room) toast(`Up to ${SHIP_MAX} photos. Added the first ${room}.`);
+    files.slice(0, room).forEach(file => shipNew.push({ file, url: URL.createObjectURL(file) }));
+    e.target.value = ""; drawShipPhotos();
+  });
+  $("#ship-thumbs").addEventListener("click", e => {
+    const b = e.target.closest(".ship-x"); if (!b) return;
+    if (b.dataset.keep != null) shipRemoved.push(...shipKeep.splice(+b.dataset.keep, 1));
+    else URL.revokeObjectURL(shipNew.splice(+b.dataset.new, 1)[0].url);
+    drawShipPhotos();
+  });
+  async function shrinkPhoto(file) {
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => null);
+    if (!bmp) throw new Error(`${file.name}: can't read this photo. Use JPG, PNG or WEBP.`);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = Object.assign(document.createElement("canvas"), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+  }
+
+  // Shipping: show carrier + tracking when "Shipped" is picked; Check opens the carrier's tracking page.
+  const form = $("#edit"), fld = n => form.elements[n];
+  const carrierNow = () => fld("carrier").value || detectCarrier(fld("tracking_number").value);
+  const syncShip = () => {
+    const shipped = fld("status").value === "shipped", num = fld("tracking_number").value.trim();
+    $("#ship-fields").hidden = !shipped;
+    const det = detectCarrier(num);
+    $("#carrier-hint").textContent = !num ? "" : fld("carrier").value ? "" : det ? `Looks like ${CARRIER_NAMES[det]}.` : "Couldn't tell the carrier from this number. Pick one above.";
+    $("#save-order").textContent = shipped && fld("notify").checked && num ? "Save & email customer" : "Save changes";
+  };
+  fld("status").addEventListener("change", () => { syncShip(); if (fld("status").value === "shipped") fld("tracking_number").focus(); });
+  ["input", "change"].forEach(ev => form.addEventListener(ev, e => { if (e.target.name !== "status") syncShip(); }));
+  syncShip();
+  $("#track-check").addEventListener("click", () => {
+    const num = fld("tracking_number").value.trim();
+    if (!num) { toast("Enter the tracking number first"); return fld("tracking_number").focus(); }
+    window.open(trackingUrl(carrierNow(), num), "_blank", "noopener");
+  });
+
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target)), num = (f.tracking_number || "").trim().replace(/\s+/g, "");
+    const shipped = f.status === "shipped", notify = shipped && f.notify === "on" && !!num;
+    if (shipped && !num && !confirm("Mark as Shipped without a tracking number? No shipping email will be sent.")) return;
+    if (notify && !o.email) { toast("This order has no customer email, so no shipping email can be sent."); }
+    const patch = { status: f.status, tracking_number: num || null, carrier: num ? (f.carrier || detectCarrier(num) || "other") : null, admin_notes: f.admin_notes || null };
+    if (shipped && !o.shipped_at) patch.shipped_at = new Date().toISOString();
+    const btn = $("#save-order"); btn.disabled = true; btn.textContent = "Saving…";
+    // Upload any new shipping photos first, then save their paths on the order.
+    const uploaded = [];
+    try {
+      for (const [i, n] of shipNew.entries()) {
+        btn.textContent = `Uploading photo ${i + 1} of ${shipNew.length}…`;
+        const path = `orders/${o.id}/${Date.now()}-${i}.jpg`;
+        const { error: upErr } = await sb.storage.from("shipped-photos").upload(path, await shrinkPhoto(n.file), { contentType: "image/jpeg" });
+        if (upErr) throw upErr;
+        uploaded.push(path);
+      }
+    } catch (err) {
+      if (uploaded.length) await sb.storage.from("shipped-photos").remove(uploaded);
+      btn.disabled = false; syncShip(); return toast(`Photo upload failed: ${err.message}`);
+    }
+    patch.shipped_photos = [...shipKeep, ...uploaded];
+    const { error } = await sb.from("orders").update(patch).eq("id", o.id);
+    if (error) { if (uploaded.length) await sb.storage.from("shipped-photos").remove(uploaded); btn.disabled = false; syncShip(); return toast(error.message); }
+    if (shipRemoved.length) await sb.storage.from("shipped-photos").remove(shipRemoved);
+    if (notify && o.email) {
+      btn.textContent = "Sending email…";
+      const { data, error: mailErr } = await sb.functions.invoke("send-shipped-email", { body: { order_id: o.id } });
+      let msg = null;
+      if (mailErr) { msg = "unknown error"; try { msg = (await mailErr.context.json()).error || msg; } catch {} }
+      toast(msg ? `Saved, but the shipping email failed: ${msg}` : `Saved. Tracking${data.photos ? ` and ${data.photos} photo${data.photos === 1 ? "" : "s"}` : ""} emailed to ${data.to}`);
+    } else toast("Saved");
+    closePanel(); load();
+  });
+  $("#panel").classList.add("open"); $("#overlay").classList.add("open"); $("#panel").setAttribute("aria-hidden", "false");
+}
+
+function closePanel() {
+  $("#panel").classList.remove("open"); $("#overlay").classList.remove("open"); $("#panel").setAttribute("aria-hidden", "true");
+  history.replaceState(null, "", location.pathname);
+}
+
+requireAdmin().then(async () => {
+  const { data: shops } = await sb.from("stores").select("id, name").order("name");
+  $("#store-filter").insertAdjacentHTML("beforeend", (shops || []).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join(""));
+  $("#store-filter").value = storeFilter;
+  if ($("#store-filter").value !== storeFilter) storeFilter = "";
+  if (storeFilter && storeFilter !== "none") { filter = "all"; }
+  if (codeFilter) {
+    filter = "all";
+    $("h1").insertAdjacentHTML("afterend", `<p class="banner" style="margin-bottom:1rem">Showing orders that used code <strong>${esc(codeFilter)}</strong> · <a href="index.html">Show all orders</a></p>`);
+  }
+  $("#store-filter").addEventListener("change", e => {
+    storeFilter = e.target.value;
+    const u = new URL(location.href); storeFilter ? u.searchParams.set("store", storeFilter) : u.searchParams.delete("store");
+    history.replaceState(null, "", u.pathname + u.search + u.hash); load();
+  });
+  $("#status-filter").innerHTML = Object.keys(FILTERS).map(k =>
+    `<button class="chip" data-f="${k}" aria-pressed="${k === filter}">${FILTER_LABEL[k]}</button>`).join("");
+  $("#status-filter").addEventListener("click", e => {
+    const k = e.target.dataset.f; if (!k) return;
+    filter = k; $$("#status-filter .chip").forEach(c => c.setAttribute("aria-pressed", c.dataset.f === k)); load();
+  });
+  $("#rows").addEventListener("click", e => { const tr = e.target.closest("tr[data-id]"); if (tr) openOrder(tr.dataset.id); });
+  $("#rows").addEventListener("keydown", e => { const tr = e.target.closest("tr[data-id]"); if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openOrder(tr.dataset.id); } });
+  $("#q").addEventListener("input", draw);
+  $("#refresh").addEventListener("click", load);
+  $("#p-close").addEventListener("click", closePanel);
+  $("#overlay").addEventListener("click", closePanel);
+  document.addEventListener("keydown", e => e.key === "Escape" && closePanel());
+  $("#export").addEventListener("click", () => downloadCSV(`minitwin-orders-${new Date().toISOString().slice(0, 10)}.csv`, [
+    ["Order", "Status", "Placed", "Paid", "Shop", "Name", "Email", "Phone", "Address", "City", "State", "Postal", "Country", "Items", "Subtotal", "Code used", "Discount", "Shipping", "Total", "Thank-you code", "Tracking", "Notes"],
+    ...visible().map(o => { const a = o.shipping_address || {}; return [
+      `MT-${o.order_number}`, STATUS_LABEL[o.status], o.created_at, o.paid_at, o.store?.name || "", o.customer_name, o.email, o.phone,
+      [a.line1, a.line2].filter(Boolean).join(", "), a.city, a.state, a.postal_code, a.country,
+      o.order_items.map(i => `${i.qty}x ${i.product_name} (strings ${showOpt(i.strings)} / grip ${i.grip_brand ? `${showOpt(i.grip_brand)} ` : ""}${showOpt(i.grip)}${i.finish && i.finish !== "Standard" ? ` / ${i.finish}` : ""})`).join("; "),
+      (o.subtotal_cents / 100).toFixed(2), o.discount_code || "", (o.discount_cents / 100).toFixed(2), (o.shipping_cents / 100).toFixed(2), (o.total_cents / 100).toFixed(2),
+      one(o.thanks)?.code || "", o.tracking_number, o.notes]; }),
+  ]));
+  load().then(() => location.hash.length > 1 && openOrder(location.hash.slice(1)));
+});
+</script>
+</body>
+</html>

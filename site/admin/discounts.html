@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Discounts · MINI TWIN Admin</title>
+<link rel="icon" href="../img/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin" hidden>
+<header class="admin-bar"><div class="container">
+  <a class="brand" href="index.html">MINI TWIN · Admin</a>
+  <nav><a href="index.html">Orders</a><a href="products.html">Products</a><a href="stores.html">Stores</a><a href="discounts.html" aria-current="page">Discounts</a><a href="reviews.html">Reviews</a><a href="analytics.html">Analytics</a><a href="../index.html" target="_blank">View store ↗</a>
+    <span class="muted" id="who" style="font-size:.85rem"></span><button id="signout">Sign out</button></nav>
+</div></header>
+
+<main><div class="container">
+  <h1>Discounts</h1>
+  <p class="muted" style="margin-bottom:1rem">Promo codes work for anyone, any number of times, between their start and end time. They take a % off the twins (not shipping), can require a minimum number of twins, and don't combine with other codes. Uses and revenue count paid, printing and shipped orders.</p>
+
+  <h2 style="margin-top:0" id="form-title">Create a promo code</h2>
+  <form class="form card-box" id="promo-form" novalidate>
+    <div class="form-2">
+      <label>Code (letters, numbers, dashes)<div class="code-row"><input name="code" required maxlength="20" placeholder="e.g. BULK10" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase"><button type="button" class="btn btn-sm btn-ghost" id="gen">Generate</button></div></label>
+      <label>% off<input name="percent" type="number" min="1" max="90" step="1" required value="10" inputmode="numeric"></label>
+      <label>Minimum twins (optional)<input name="min_qty" type="number" min="1" max="1000" step="1" inputmode="numeric" placeholder="No minimum"></label>
+    </div>
+    <div class="form-2">
+      <label>Starts<input name="starts_at" type="datetime-local" required></label>
+      <label>Ends<input name="expires_at" type="datetime-local" required></label>
+    </div>
+    <div class="toolbar" style="margin:0" id="quick-ends"><span class="muted" style="font-size:.85rem">Quick end:</span>
+      <button type="button" class="chip" data-days="1">24 hours</button><button type="button" class="chip" data-days="3">3 days</button>
+      <button type="button" class="chip" data-days="7">1 week</button><button type="button" class="chip" data-days="30">30 days</button></div>
+    <label>Note (only you see it)<input name="note" maxlength="300" placeholder="e.g. Bulk order for Peachtree Tennis team, 12 twins"></label>
+    <p class="notice" id="tz-note"></p>
+    <div class="toolbar" style="margin:0"><button class="btn btn-green" id="form-submit">Create code</button>
+      <button type="button" class="btn btn-ghost" id="form-cancel" hidden>Cancel editing</button></div>
+  </form>
+
+  <h2>Promo codes</h2>
+  <div class="tbl-wrap"><table class="tbl stack promo-tbl">
+    <thead><tr><th>Code</th><th>Discount</th><th>When</th><th>Status</th><th>Uses</th><th>Revenue</th><th></th></tr></thead>
+    <tbody id="promo-rows"><tr class="empty-row"><td colspan="7">Loading…</td></tr></tbody>
+  </table></div>
+
+  <h2 id="card-codes">Thank-you card codes</h2>
+  <p class="muted" style="margin-bottom:.75rem">Printed on cards in batches (<a href="card.html" target="_blank">Print cards ↗</a>). 10% off, one use, no expiry. A code works only once it's linked to an order in Orders. Used codes can't be deleted, so your order history stays complete.</p>
+  <div class="stats" id="ty-stats"></div>
+  <div class="toolbar">
+    <div class="filters" id="ty-filter" style="margin:0"></div>
+    <span class="spacer"></span>
+    <input type="search" id="ty-q" placeholder="Search code, order #, name" aria-label="Search card codes">
+    <label class="check" style="min-height:0"><input type="checkbox" id="ty-all"> Select all shown</label>
+    <button type="button" class="btn btn-sm btn-ghost danger" id="ty-delete" disabled>Delete selected</button>
+  </div>
+  <div class="tbl-wrap"><table class="tbl stack ty-tbl">
+    <thead><tr><th><span class="sr-only">Select</span></th><th>Code</th><th>Linked to</th><th>Status</th><th>Used on</th><th>Printed</th><th></th></tr></thead>
+    <tbody id="ty-rows"><tr class="empty-row"><td colspan="7">Loading…</td></tr></tbody>
+  </table></div>
+</div></main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/supabase-client.js"></script>
+<script src="admin.js"></script>
+<script>
+const PAID = ["paid", "printing", "shipped"];
+let promos = [], usage = {}, editing = null;
+const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const pad = n => String(n).padStart(2, "0");
+const toLocalInput = d => { d = new Date(d); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fmt = d => d ? new Date(d).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+const promoState = c => { const now = new Date();
+  if (c.starts_at && new Date(c.starts_at) > now) return ["Scheduled", "printing"];
+  if (c.expires_at && new Date(c.expires_at) < now) return ["Ended", "cancelled"];
+  return ["Active", "paid"]; };
+
+async function load() {
+  const [p, t] = await Promise.all([
+    sb.from("discount_codes").select("*").eq("kind", "promo").order("created_at", { ascending: false }),
+    sb.from("discount_codes").select("code, percent, expires_at, used_at, created_at, order:orders!discount_codes_order_id_fkey(id, order_number, customer_name), used:orders!discount_codes_used_order_id_fkey(id, order_number)")
+      .eq("kind", "thank_you").order("created_at", { ascending: false }).limit(2000),
+  ]);
+  if (p.error) return toast(p.error.message);
+  promos = p.data; usage = {};
+  if (promos.length) {
+    const { data: os } = await sb.from("orders").select("discount_code, total_cents, discount_cents").in("discount_code", promos.map(c => c.code)).in("status", PAID);
+    for (const o of os || []) { const u = usage[o.discount_code] ||= { n: 0, rev: 0, off: 0 }; u.n++; u.rev += o.total_cents; u.off += o.discount_cents; }
+  }
+  drawPromos(); tyRows = t.data || []; drawThankYou();
+}
+
+function drawPromos() {
+  $("#promo-rows").innerHTML = promos.length ? promos.map(c => {
+    const [label, cls] = promoState(c), u = usage[c.code] || { n: 0, rev: 0, off: 0 };
+    return `<tr data-code="${esc(c.code)}">
+      <td data-label="Code"><strong class="mono">${esc(c.code)}</strong>${c.note ? `<div class="muted" style="font-size:.8rem;white-space:normal">${esc(c.note)}</div>` : ""}</td>
+      <td data-label="Discount">${c.percent}% off${c.min_qty ? `<div class="muted" style="font-size:.8rem">min ${c.min_qty} twins</div>` : ""}</td>
+      <td data-label="When"><span class="nowrap">${fmt(c.starts_at) || "Now"}</span> →<br><span class="nowrap">${fmt(c.expires_at) || "No end"}</span></td>
+      <td data-label="Status"><span class="badge ${cls}">${label}</span></td>
+      <td data-label="Uses">${u.n}${u.off ? `<div class="muted" style="font-size:.8rem">−${usd(u.off)} given</div>` : ""}</td>
+      <td data-label="Revenue">${usd(u.rev)}</td>
+      <td data-label="Actions"><div class="row-actions">
+        <button type="button" class="btn btn-sm btn-ghost" data-act="copy">Copy code</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-act="link">Copy link</button>
+        <a class="btn btn-sm btn-ghost" href="index.html?code=${encodeURIComponent(c.code)}">Orders</a>
+        <button type="button" class="btn btn-sm btn-ghost" data-act="edit">Edit</button>
+        ${label === "Active" || label === "Scheduled" ? `<button type="button" class="btn btn-sm btn-ghost danger" data-act="end">End now</button>` : ""}
+        ${u.n === 0 ? `<button type="button" class="btn btn-sm btn-ghost danger" data-act="delete">Delete</button>` : ""}
+      </div></td></tr>`;
+  }).join("") : `<tr class="empty-row"><td colspan="7">No promo codes yet. Create one above.</td></tr>`;
+}
+
+// ---- Thank-you card codes: list, filter, search, delete ----
+let tyRows = [], tyFilter = "all";
+const TY_STATE = { unlinked: ["Not linked yet", "pending_payment"], active: ["Active", "paid"], used: ["Used", "shipped"], voided: ["Voided", "cancelled"] };
+const TY_FILTERS = { all: "All", unlinked: "Not linked", active: "Linked, not used", used: "Used", voided: "Voided" };
+const tyState = c => c.used_at ? "used" : c.expires_at && new Date(c.expires_at) < new Date() ? "voided" : c.order ? "active" : "unlinked";
+const tyLink = o => o ? `<a href="index.html#${o.id}">MT-${o.order_number}</a>` : "—";
+function tyVisible() {
+  const q = $("#ty-q").value.trim().toLowerCase().replace(/^mt-/, "");
+  return tyRows.filter(c => (tyFilter === "all" || tyState(c) === tyFilter) && (!q
+    || c.code.toLowerCase().includes(q) || String(c.order?.order_number ?? "").includes(q) || String(c.used?.order_number ?? "").includes(q)
+    || (c.order?.customer_name || "").toLowerCase().includes(q)));
+}
+function drawThankYou() {
+  const counts = Object.fromEntries(Object.keys(TY_STATE).map(k => [k, tyRows.filter(c => tyState(c) === k).length]));
+  $("#ty-stats").innerHTML = [["unlinked", "Not linked yet"], ["active", "Linked, not used"], ["used", "Used"], ["voided", "Voided"]]
+    .map(([k, l]) => `<div class="stat"><b>${counts[k]}</b><span>${l}</span></div>`).join("");
+  $("#ty-filter").innerHTML = Object.entries(TY_FILTERS).map(([k, l]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === tyFilter}">${l}${k === "all" ? ` (${tyRows.length})` : ` (${counts[k]})`}</button>`).join("");
+  const list = tyVisible();
+  $("#ty-rows").innerHTML = list.length ? list.map(c => {
+    const k = tyState(c), [label, cls] = TY_STATE[k], canDelete = k !== "used";
+    return `<tr data-code="${esc(c.code)}">
+      <td data-label="Select">${canDelete ? `<input type="checkbox" class="ty-pick" aria-label="Select ${esc(c.code)}">` : ""}</td>
+      <td data-label="Code"><strong class="mono">${esc(c.code)}</strong></td>
+      <td data-label="Linked to">${c.order ? `${tyLink(c.order)}${c.order.customer_name ? ` · ${esc(c.order.customer_name)}` : ""}` : "—"}</td>
+      <td data-label="Status"><span class="badge ${cls}">${label}</span></td>
+      <td data-label="Used on">${tyLink(c.used)}</td>
+      <td data-label="Printed">${new Date(c.created_at).toLocaleDateString()}</td>
+      <td data-label="Actions"><div class="row-actions"><button type="button" class="btn btn-sm btn-ghost" data-act="copy">Copy</button>${canDelete ? `<button type="button" class="btn btn-sm btn-ghost danger" data-act="delete">Delete</button>` : ""}</div></td></tr>`;
+  }).join("") : `<tr class="empty-row"><td colspan="7">${tyRows.length ? "No codes match." : `None yet. <a href="card.html" target="_blank">Print a batch of cards</a> to create codes.`}</td></tr>`;
+  $("#ty-all").checked = false; tySelection();
+}
+function tySelection() {
+  const n = $$(".ty-pick:checked").length;
+  $("#ty-delete").disabled = !n; $("#ty-delete").textContent = n ? `Delete selected (${n})` : "Delete selected";
+}
+async function deleteCodes(codes) {
+  const rows = tyRows.filter(c => codes.includes(c.code));
+  const linked = rows.filter(c => c.order).map(c => `${c.code} (MT-${c.order.order_number})`);
+  const msg = codes.length === 1 ? `Delete ${codes[0]}?` : `Delete ${codes.length} codes?`;
+  if (!confirm(`${msg} This can't be undone, and a printed card with ${codes.length === 1 ? "this code" : "these codes"} will stop working.${linked.length ? `\n\nLinked to an order: ${linked.join(", ")}` : ""}`)) return;
+  const { data, error } = await sb.from("discount_codes").delete().in("code", codes).eq("kind", "thank_you").is("used_at", null).select("code");
+  if (error) return toast(error.message);
+  toast(`Deleted ${data.length} code${data.length === 1 ? "" : "s"}`); load();
+}
+
+function setEnd(days) {
+  const f = $("#promo-form"), start = f.elements.starts_at.value ? new Date(f.elements.starts_at.value) : new Date();
+  f.elements.expires_at.value = toLocalInput(new Date(start.getTime() + days * 864e5));
+}
+function resetForm() {
+  editing = null; const f = $("#promo-form"); f.reset();
+  f.elements.code.readOnly = false; $("#gen").hidden = false;
+  f.elements.starts_at.value = toLocalInput(new Date()); setEnd(7);
+  $("#form-title").textContent = "Create a promo code"; $("#form-submit").textContent = "Create code"; $("#form-cancel").hidden = true;
+}
+function startEdit(c) {
+  editing = c; const f = $("#promo-form");
+  f.elements.code.value = c.code; f.elements.code.readOnly = true; $("#gen").hidden = true;
+  f.elements.percent.value = c.percent; f.elements.min_qty.value = c.min_qty || ""; f.elements.note.value = c.note || "";
+  f.elements.starts_at.value = c.starts_at ? toLocalInput(c.starts_at) : toLocalInput(c.created_at);
+  f.elements.expires_at.value = c.expires_at ? toLocalInput(c.expires_at) : "";
+  $("#form-title").textContent = `Edit ${c.code}`; $("#form-submit").textContent = "Save code"; $("#form-cancel").hidden = false;
+  f.scrollIntoView({ behavior: "smooth" });
+}
+
+requireAdmin().then(() => {
+  const f = $("#promo-form");
+  $("#tz-note").textContent = `Times are in your timezone (${Intl.DateTimeFormat().resolvedOptions().timeZone}).`;
+  resetForm();
+  $("#gen").addEventListener("click", () => { f.elements.code.value = "MT-" + [...crypto.getRandomValues(new Uint8Array(6))].map(b => A[b % A.length]).join(""); });
+  f.elements.code.addEventListener("input", () => { f.elements.code.value = f.elements.code.value.toUpperCase().replace(/[^A-Z0-9-]/g, ""); });
+  $("#quick-ends").addEventListener("click", e => { const d = e.target.dataset.days; if (d) setEnd(Number(d)); });
+  $("#form-cancel").addEventListener("click", resetForm);
+
+  f.addEventListener("submit", async e => {
+    e.preventDefault();
+    const code = f.elements.code.value.trim().toUpperCase(), percent = Number(f.elements.percent.value);
+    const min = f.elements.min_qty.value ? Number(f.elements.min_qty.value) : null;
+    const start = f.elements.starts_at.value ? new Date(f.elements.starts_at.value) : null, end = f.elements.expires_at.value ? new Date(f.elements.expires_at.value) : null;
+    if (!/^[A-Z0-9-]{4,20}$/.test(code)) return toast("Code: 4–20 letters, numbers or dashes"), f.elements.code.focus();
+    if (!(percent >= 1 && percent <= 90 && Number.isInteger(percent))) return toast("% off must be a whole number from 1 to 90"), f.elements.percent.focus();
+    if (min !== null && !(Number.isInteger(min) && min >= 1)) return toast("Minimum twins must be a whole number"), f.elements.min_qty.focus();
+    if (!start || !end) return toast("Set a start and end time"), f.elements.expires_at.focus();
+    if (end <= start) return toast("The end time must be after the start time"), f.elements.expires_at.focus();
+    const row = { percent, min_qty: min, starts_at: start.toISOString(), expires_at: end.toISOString(), note: f.elements.note.value.trim() || null };
+    const { error } = editing
+      ? await sb.from("discount_codes").update(row).eq("code", editing.code)
+      : await sb.from("discount_codes").insert({ ...row, code, kind: "promo" });
+    if (error) return toast(error.code === "23505" ? "That code already exists. Pick another." : error.message);
+    if (!editing) copyText(code, `${code} created and copied`); else toast(`${code} saved`);
+    resetForm(); load();
+  });
+
+  $("#ty-filter").addEventListener("click", e => { const k = e.target.closest("[data-f]")?.dataset.f; if (k) { tyFilter = k; drawThankYou(); } });
+  $("#ty-q").addEventListener("input", drawThankYou);
+  $("#ty-rows").addEventListener("change", e => { if (e.target.matches(".ty-pick")) tySelection(); });
+  $("#ty-all").addEventListener("change", e => { $$(".ty-pick").forEach(x => x.checked = e.target.checked); tySelection(); });
+  $("#ty-delete").addEventListener("click", () => deleteCodes($$(".ty-pick:checked").map(x => x.closest("tr").dataset.code)));
+  $("#ty-rows").addEventListener("click", e => {
+    const btn = e.target.closest("[data-act]"); if (!btn) return;
+    const code = btn.closest("tr").dataset.code;
+    if (btn.dataset.act === "copy") copyText(code, "Code copied");
+    if (btn.dataset.act === "delete") deleteCodes([code]);
+  });
+
+  $("#promo-rows").addEventListener("click", async e => {
+    const btn = e.target.closest("[data-act]"); if (!btn) return;
+    const c = promos.find(x => x.code === btn.closest("tr").dataset.code); if (!c) return;
+    const act = btn.dataset.act;
+    if (act === "copy") copyText(c.code, "Code copied");
+    if (act === "link") copyText(codeLink(c.code), "Link copied: it opens the shop with the code ready at checkout");
+    if (act === "edit") startEdit(c);
+    if (act === "end") {
+      if (!confirm(`End ${c.code} now? It stops working immediately. You can edit the dates later to turn it back on.`)) return;
+      const now = new Date(), upd = { expires_at: now.toISOString() };
+      if (c.starts_at && new Date(c.starts_at) >= now) upd.starts_at = new Date(now.getTime() - 60000).toISOString();
+      const { error } = await sb.from("discount_codes").update(upd).eq("code", c.code);
+      if (error) return toast(error.message);
+      toast(`${c.code} ended`); load();
+    }
+    if (act === "delete") {
+      if (!confirm(`Delete ${c.code}? It hasn't been used on a paid order. This can't be undone.`)) return;
+      const { error } = await sb.from("discount_codes").delete().eq("code", c.code);
+      if (error) return toast(error.message);
+      toast(`${c.code} deleted`); load();
+    }
+  });
+  load();
+});
+</script>
+</body>
+</html>

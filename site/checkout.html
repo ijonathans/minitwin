@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout · MINI TWIN</title>
+<meta name="description" content="Handmade mini tennis racquet keychains. Your racquet, made mini.">
+<link rel="icon" href="img/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700&family=Courgette&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<header class="header"><div class="container">
+  <a href="index.html" class="logo"><img src="img/logo.png" alt="MINI TWIN"></a>
+  <nav class="nav" aria-label="Main"><a href="index.html">Home</a><a href="shop.html">Shop</a><a href="about.html">About</a><a href="oncourt.html">On court</a><a href="faq.html">FAQ / Contact</a></nav>
+  <div class="header-actions">
+    <button class="icon-btn cart-btn" aria-label="Open cart"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg><span class="cart-count"></span></button>
+    <button class="icon-btn menu-btn" aria-label="Menu" aria-expanded="false"><svg width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="pointer-events:none"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </div>
+</div></header>
+<main>
+
+<section class="page-head"><div class="container"><h1>Checkout</h1></div></section>
+<section class="section" style="padding-top:2.5rem"><div class="container" id="checkout-root">
+  <p class="banner" id="canceled-banner" hidden>Payment was canceled. Your cart is saved, so you can try again whenever you're ready.</p>
+  <div class="checkout">
+    <form class="form" id="checkout-form" novalidate>
+      <h3>Contact</h3>
+      <div class="form-2">
+        <label>Email<input name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@email.com" required></label>
+        <label>Phone<input name="phone" type="tel" autocomplete="tel-national" inputmode="tel" maxlength="20" placeholder="(404) 555-0123" required></label>
+      </div>
+      <h3>Shipping address</h3>
+      <label>Full name<input name="name" autocomplete="name" maxlength="100" required></label>
+      <label>Street address<input name="line1" autocomplete="address-line1" maxlength="200" required></label>
+      <label>Apt, suite, etc. (optional)<input name="line2" autocomplete="address-line2" maxlength="200"></label>
+      <div class="addr-row">
+        <label>City<input name="city" autocomplete="address-level2" maxlength="100" required></label>
+        <label>State<select name="state" autocomplete="address-level1" required><option value="">Select</option><option value="AL">Alabama</option><option value="AK">Alaska</option><option value="AZ">Arizona</option><option value="AR">Arkansas</option><option value="CA">California</option><option value="CO">Colorado</option><option value="CT">Connecticut</option><option value="DE">Delaware</option><option value="DC">District of Columbia</option><option value="FL">Florida</option><option value="GA">Georgia</option><option value="HI">Hawaii</option><option value="ID">Idaho</option><option value="IL">Illinois</option><option value="IN">Indiana</option><option value="IA">Iowa</option><option value="KS">Kansas</option><option value="KY">Kentucky</option><option value="LA">Louisiana</option><option value="ME">Maine</option><option value="MD">Maryland</option><option value="MA">Massachusetts</option><option value="MI">Michigan</option><option value="MN">Minnesota</option><option value="MS">Mississippi</option><option value="MO">Missouri</option><option value="MT">Montana</option><option value="NE">Nebraska</option><option value="NV">Nevada</option><option value="NH">New Hampshire</option><option value="NJ">New Jersey</option><option value="NM">New Mexico</option><option value="NY">New York</option><option value="NC">North Carolina</option><option value="ND">North Dakota</option><option value="OH">Ohio</option><option value="OK">Oklahoma</option><option value="OR">Oregon</option><option value="PA">Pennsylvania</option><option value="RI">Rhode Island</option><option value="SC">South Carolina</option><option value="SD">South Dakota</option><option value="TN">Tennessee</option><option value="TX">Texas</option><option value="UT">Utah</option><option value="VT">Vermont</option><option value="VA">Virginia</option><option value="WA">Washington</option><option value="WV">West Virginia</option><option value="WI">Wisconsin</option><option value="WY">Wyoming</option></select></label>
+        <label>ZIP code<input name="postal_code" autocomplete="postal-code" inputmode="numeric" maxlength="10" placeholder="30303" required></label>
+      </div>
+      <p class="notice">We ship within the US.</p>
+      <div id="photo-fields" class="form"></div>
+      <p class="callout"><strong>Please double-check your string and grip colors</strong> in the order summary. We make each twin exactly as ordered. Want a custom string or grip (two-tone strings, a specific grip brand or pattern)? Tell us in the notes below.<br><strong>Custom twins:</strong> a quantity above 1 means identical twins of the same racquet (same photo, strings and grip). For a different racquet, add the Custom Twin again so it has its own photo.</p>
+      <label>Notes for us (optional)<textarea name="notes" rows="3" maxlength="2000" placeholder="Anything we should know: grommet color, string pattern, gift message..."></textarea></label>
+      <div class="code-box">
+        <label for="code-input">Discount code (optional)</label>
+        <div class="code-row"><input id="code-input" name="discount_code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="TWIN-XXXXX">
+          <button type="button" class="btn btn-sm btn-ghost" id="code-btn">Apply</button></div>
+        <p class="notice" id="code-status" aria-live="polite"></p>
+      </div>
+      <p class="field-error" id="co-error" role="alert" hidden></p>
+      <button class="btn btn-block" id="pay-btn" style="margin-top:.5rem">Continue to payment</button>
+      <p class="notice">Next, you'll check your details and enter your card on Stripe's secure page. We never see your card details.</p>
+    </form>
+    <aside class="summary-box"><h3>Order summary</h3><div id="co-lines" style="display:grid;gap:1rem"></div><div id="co-totals" style="display:grid;gap:.4rem"></div></aside>
+  </div>
+</div></section>
+</main>
+<section class="newsletter"><div class="container">
+  <div><h2 style="margin:0">Join the club</h2><p>New racquet drops, restocks and club offers. No spam.</p></div>
+  <form><input type="email" required placeholder="you@email.com" aria-label="Email"><button class="btn btn-green">Sign up</button></form>
+</div></section>
+<footer class="footer"><div class="container">
+  <div class="footer-grid">
+    <div><img src="img/seal.png" alt="MINI TWIN seal" loading="lazy"></div>
+    <div><h3>Shop</h3><ul><li><a href="shop.html">All twins</a></li><li><a href="shop.html?brand=Custom">Custom twin</a></li><li><a href="about.html">Our story</a></li></ul></div>
+    <div><h3>Help</h3><ul><li><a href="faq.html#shipping">Shipping policy</a></li><li><a href="faq.html#returns">Returns policy</a></li><li><a href="faq.html#contact">Contact</a></li></ul></div>
+    <div><h3>Say hi</h3><ul><li><a href="faq.html#contact">Contact form</a></li><li><a href="https://instagram.com/minitwin.co" target="_blank" rel="noopener">Instagram @minitwin.co</a></li></ul></div>
+  </div>
+  <div class="footer-bottom">© 2026 MINI TWIN · Your racquet, made mini. Independent maker; not affiliated with any racquet company.</div>
+</div></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase-client.js"></script>
+<script src="js/products.js"></script>
+<script src="js/cart.js"></script>
+<script src="js/shop.js"></script>
+<script src="js/checkout.js"></script>
+</body>
+</html>

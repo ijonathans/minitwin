@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Analytics · MINI TWIN Admin</title>
+<link rel="icon" href="../img/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css">
+<link rel="stylesheet" href="admin.css">
+<style>
+  .an-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+  .an-grid h2 { margin-top: 0; }
+  .stat small { display: block; font-size: .8rem; opacity: .65; margin-top: .2rem; }
+  .funnel { display: grid; gap: .6rem; }
+  .f-row { display: grid; grid-template-columns: 130px 1fr 125px; gap: .75rem; align-items: center; font-size: .9rem; }
+  .f-bar { height: 26px; background: #f1ece0; border-radius: 6px; overflow: hidden; }
+  .f-bar i { display: block; height: 100%; background: var(--green); border-radius: 6px; min-width: 2px; }
+  .f-row .f-n { text-align: right; font-variant-numeric: tabular-nums; }
+  .f-row .f-n small { display: block; opacity: .6; font-size: .75rem; }
+  .bars { display: flex; align-items: flex-end; gap: 4px; height: 160px; padding-top: 1.2rem; }
+  .bars .b { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; min-width: 0; position: relative; }
+  .bars .b i { display: block; width: 100%; background: var(--green); border-radius: 4px 4px 0 0; min-height: 2px; }
+  .bars .b em { font-style: normal; font-size: .7rem; opacity: .75; position: absolute; top: -1.1rem; }
+  .bars-x { display: flex; gap: 4px; font-size: .68rem; opacity: .6; margin-top: .3rem; }
+  .bars-x span { flex: 1; text-align: center; min-width: 0; overflow: hidden; white-space: nowrap; }
+  .list-rows { display: grid; gap: .45rem; font-size: .9rem; }
+  .list-rows div { display: grid; grid-template-columns: 1fr auto; gap: .75rem; }
+  .list-rows div span:last-child { font-variant-numeric: tabular-nums; opacity: .8; }
+  .tbl td.wrap { white-space: normal; min-width: 220px; }
+  .yes { color: var(--green); font-weight: 600; }
+  .no { opacity: .35; }
+</style>
+</head>
+<body class="admin" hidden>
+<header class="admin-bar"><div class="container">
+  <a class="brand" href="index.html">MINI TWIN · Admin</a>
+  <nav><a href="index.html">Orders</a><a href="products.html">Products</a><a href="stores.html">Stores</a><a href="discounts.html">Discounts</a><a href="reviews.html">Reviews</a><a href="analytics.html" aria-current="page">Analytics</a><a href="../index.html" target="_blank">View store ↗</a>
+    <span class="muted" id="who" style="font-size:.85rem"></span><button id="signout">Sign out</button></nav>
+</div></header>
+
+<main><div class="container">
+  <h1>Analytics</h1>
+  <div class="toolbar">
+    <div class="filters" id="range" style="margin:0">
+      <button class="chip" data-h="24" aria-pressed="false">Last 24 hours</button>
+      <button class="chip" data-h="168" aria-pressed="true">Last 7 days</button>
+      <button class="chip" data-h="720" aria-pressed="false">Last 30 days</button>
+    </div>
+    <span class="spacer"></span>
+    <span class="muted" id="updated" style="font-size:.85rem"></span>
+    <button class="btn btn-sm btn-ghost" id="refresh">Refresh</button>
+  </div>
+  <p class="muted" style="margin:-.25rem 0 1.25rem;font-size:.9rem">Counts real browsers on the public site (bots and your own signed-in browser are left out). A "visitor" is one browser, so the same person on phone and laptop counts twice. Tracking started when this page was added; earlier visits aren't here.</p>
+
+  <div class="stats">
+    <div class="stat"><b id="k-visitors">–</b><span>Visitors</span><small id="k-views"></small></div>
+    <div class="stat"><b id="k-cart">–</b><span>Added to cart</span><small id="k-cart-pct"></small></div>
+    <div class="stat"><b id="k-checkout">–</b><span>Reached checkout</span><small id="k-checkout-pct"></small></div>
+    <div class="stat"><b id="k-orders">–</b><span>Paid orders</span><small id="k-conv"></small></div>
+    <div class="stat"><b id="k-rev">–</b><span>Revenue</span><small id="k-aov"></small></div>
+  </div>
+
+  <div class="an-grid">
+    <section class="card-box"><h2>Funnel</h2><div class="funnel" id="funnel"></div></section>
+    <section class="card-box"><h2 id="chart-title">Visitors per day</h2><div class="bars" id="bars"></div><div class="bars-x" id="bars-x"></div></section>
+  </div>
+
+  <h2>Carts</h2>
+  <p class="muted" style="margin:-.4rem 0 .75rem;font-size:.9rem">Each visitor's most recent cart in this period, newest first. "Ordered" means they reached the thank-you page.</p>
+  <div class="toolbar"><div class="filters" id="cart-filter" style="margin:0">
+    <button class="chip" data-c="open" aria-pressed="true">Has items</button>
+    <button class="chip" data-c="all" aria-pressed="false">All with a cart</button>
+  </div></div>
+  <div class="tbl-wrap"><table class="tbl">
+    <thead><tr><th>Last seen</th><th>Items in cart</th><th>Qty</th><th>Value</th><th>Checkout</th><th>Clicked Pay</th><th>Ordered</th><th>From</th><th>Device</th></tr></thead>
+    <tbody id="carts"><tr class="empty-row"><td colspan="9">Loading…</td></tr></tbody>
+  </table></div>
+
+  <div class="an-grid" style="margin-top:1.5rem">
+    <section class="card-box"><h2>Most added to cart</h2><div class="list-rows" id="top-products"></div></section>
+    <section class="card-box"><h2>Where visitors came from</h2><div class="list-rows" id="sources"></div></section>
+    <section class="card-box"><h2>Pages</h2><div class="list-rows" id="pages"></div></section>
+    <section class="card-box"><h2>Devices &amp; partner shops</h2><div class="list-rows" id="devices"></div></section>
+  </div>
+</div></main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/supabase-client.js"></script>
+<script src="admin.js"></script>
+<script>
+const PAID = ["paid", "printing", "shipped"];
+const MAX_ROWS = 20000;
+let hours = 168, cartView = "open", names = {}, data = { events: [], orders: [] };
+
+const pct = (a, b) => b ? `${Math.round(a / b * 100)}%` : "–";
+const isCheckout = p => /^\/checkout\/?$/.test(p || "");
+const isSuccess = p => /^\/success\/?$/.test(p || "");
+const sourceLabel = s => {
+  s = (s || "direct").toLowerCase();
+  if (s === "direct") return "Direct / typed in";
+  if (/instagram|^ig$/.test(s)) return "Instagram";
+  if (/facebook|^fb$|fb\.com|messenger/.test(s)) return "Facebook";
+  if (/google/.test(s)) return "Google";
+  if (/bing/.test(s)) return "Bing";
+  if (/tiktok/.test(s)) return "TikTok";
+  if (/t\.co$|twitter|^x\.com$/.test(s)) return "X / Twitter";
+  if (/netlify\.app$/.test(s)) return "Netlify preview link";
+  return s;
+};
+const pageLabel = p => ({ "/": "Home", "/shop": "Shop", "/about": "About", "/faq": "FAQ / Contact", "/oncourt": "On court", "/checkout": "Checkout", "/success": "Thank-you (ordered)" })[p] || p;
+const listHTML = (pairs, empty = "Nothing yet.") => pairs.length
+  ? pairs.map(([k, v]) => `<div><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join("") : `<p class="muted">${empty}</p>`;
+const countBy = (arr, key) => { const m = new Map(); for (const x of arr) { const k = key(x); if (k != null) m.set(k, (m.get(k) || 0) + 1); } return m; };
+const sorted = m => [...m.entries()].sort((a, b) => b[1] - a[1]);
+
+async function fetchAll(since) {
+  const rows = [];
+  for (let from = 0; from < MAX_ROWS; from += 1000) {
+    const { data, error } = await sb.from("site_events").select("*").gte("created_at", since)
+      .order("created_at", { ascending: true }).range(from, from + 999);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < 1000) break;
+  }
+  return rows;
+}
+
+async function load() {
+  $("#refresh").disabled = true;
+  const since = new Date(Date.now() - hours * 3600e3).toISOString();
+  try {
+    const [events, orders, products] = await Promise.all([
+      fetchAll(since),
+      sb.from("orders").select("status, total_cents, paid_at").gte("paid_at", since).in("status", PAID),
+      sb.from("products").select("id, name"),
+    ]);
+    if (orders.error) throw orders.error;
+    names = Object.fromEntries((products.data || []).map(p => [p.id, p.name]));
+    data = { events, orders: orders.data };
+    draw();
+    $("#updated").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  } catch (e) {
+    toast(e.message || "Could not load analytics");
+    $("#carts").innerHTML = `<tr class="empty-row"><td colspan="9">${esc(e.message || "Could not load analytics")}</td></tr>`;
+  }
+  $("#refresh").disabled = false;
+}
+
+function draw() {
+  const ev = data.events;
+  const visitors = new Set(ev.map(e => e.visitor_id));
+  const views = ev.filter(e => e.event === "page_view");
+  const carted = new Set(ev.filter(e => e.event === "add_to_cart").map(e => e.visitor_id));
+  const checkout = new Set(views.filter(e => isCheckout(e.page) && e.cart_count > 0).map(e => e.visitor_id));
+  const paid = new Set(ev.filter(e => e.event === "pay_click").map(e => e.visitor_id));
+  const ordered = new Set(views.filter(e => isSuccess(e.page)).map(e => e.visitor_id));
+  const nOrders = data.orders.length, revenue = data.orders.reduce((s, o) => s + (o.total_cents || 0), 0);
+
+  // summary cards
+  $("#k-visitors").textContent = visitors.size;
+  $("#k-views").textContent = `${views.length} page view${views.length === 1 ? "" : "s"}`;
+  $("#k-cart").textContent = carted.size;
+  $("#k-cart-pct").textContent = `${pct(carted.size, visitors.size)} of visitors`;
+  $("#k-checkout").textContent = checkout.size;
+  $("#k-checkout-pct").textContent = `${pct(checkout.size, carted.size)} of carts`;
+  $("#k-orders").textContent = nOrders;
+  $("#k-conv").textContent = `${pct(ordered.size, visitors.size)} of visitors ordered`;
+  $("#k-rev").textContent = usd(revenue);
+  $("#k-aov").textContent = nOrders ? `${usd(Math.round(revenue / nOrders))} per order` : "";
+
+  // funnel
+  const steps = [["Visited", visitors.size], ["Added to cart", carted.size], ["Reached checkout", checkout.size], ["Clicked Pay", paid.size], ["Ordered", ordered.size]];
+  const top = steps[0][1] || 1;
+  $("#funnel").innerHTML = steps.map(([label, n], i) => `<div class="f-row"><span>${label}</span>
+    <div class="f-bar"><i style="width:${Math.round(n / top * 100)}%"></i></div>
+    <span class="f-n">${n}${i ? `<small>${pct(n, steps[i - 1][1])} of previous</small>` : ""}</span></div>`).join("");
+
+  // visitors over time (hourly for 24h, daily otherwise)
+  const hourly = hours <= 24, slots = hourly ? 24 : hours / 24, now = new Date();
+  const start = new Date(now); hourly ? start.setMinutes(0, 0, 0) : start.setHours(0, 0, 0, 0);
+  const step = hourly ? 3600e3 : 864e5;
+  const buckets = Array.from({ length: slots }, (_, i) => ({ t: new Date(start.getTime() - (slots - 1 - i) * step), v: new Set() }));
+  for (const e of ev) {
+    const t = new Date(e.created_at).getTime(), i = Math.floor((t - buckets[0].t.getTime()) / step);
+    if (i >= 0 && i < slots) buckets[i].v.add(e.visitor_id);
+  }
+  const maxB = Math.max(1, ...buckets.map(b => b.v.size));
+  $("#chart-title").textContent = hourly ? "Visitors per hour" : "Visitors per day";
+  $("#bars").innerHTML = buckets.map(b => `<div class="b" title="${b.v.size} visitor${b.v.size === 1 ? "" : "s"}">${b.v.size ? `<em>${b.v.size}</em>` : ""}<i style="height:${b.v.size / maxB * 100}%"></i></div>`).join("");
+  const every = Math.ceil(slots / 8);
+  $("#bars-x").innerHTML = buckets.map((b, i) => `<span>${i % every ? "" : hourly ? b.t.toLocaleTimeString([], { hour: "numeric" }) : b.t.toLocaleDateString([], { month: "short", day: "numeric" })}</span>`).join("");
+
+  // carts: latest snapshot per visitor
+  const latest = new Map(), first = new Map();
+  for (const e of ev) { latest.set(e.visitor_id, e); if (!first.has(e.visitor_id)) first.set(e.visitor_id, e); }
+  const everCart = new Set(ev.filter(e => e.cart_count > 0).map(e => e.visitor_id));
+  let rows = [...latest.values()].filter(e => everCart.has(e.visitor_id) || ordered.has(e.visitor_id));
+  if (cartView === "open") rows = rows.filter(e => e.cart_count > 0);
+  rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const yn = b => b ? `<span class="yes">Yes</span>` : `<span class="no">–</span>`;
+  $("#carts").innerHTML = rows.length ? rows.map(e => {
+    const items = (e.cart_items || []).map(l => `${esc(names[l.id] || l.id)} × ${l.qty}`).join("<br>") || `<span class="muted">Empty</span>`;
+    const f = first.get(e.visitor_id);
+    return `<tr><td>${fmtDate(e.created_at)}</td><td class="wrap">${items}</td><td>${e.cart_count || 0}</td><td>${usd(e.cart_value_cents)}</td>
+      <td>${yn(checkout.has(e.visitor_id))}</td><td>${yn(paid.has(e.visitor_id))}</td><td>${yn(ordered.has(e.visitor_id))}</td>
+      <td>${esc(sourceLabel(f.source))}${f.store ? `<br><span class="muted">Shop: ${esc(f.store)}</span>` : ""}</td><td>${e.device === "mobile" ? "Phone" : "Computer"}</td></tr>`;
+  }).join("") : `<tr class="empty-row"><td colspan="9">${cartView === "open" ? "No carts with items in this period." : "No carts in this period."}</td></tr>`;
+
+  // top products: units added + how many visitors added them
+  const prod = new Map();
+  for (const e of ev.filter(e => e.event === "add_to_cart" && e.product_id)) {
+    const p = prod.get(e.product_id) || { units: 0, v: new Set() };
+    p.units += e.qty || 1; p.v.add(e.visitor_id); prod.set(e.product_id, p);
+  }
+  $("#top-products").innerHTML = listHTML([...prod.entries()].sort((a, b) => b[1].units - a[1].units).slice(0, 10)
+    .map(([id, p]) => [names[id] || id, `${p.units} added · ${p.v.size} visitor${p.v.size === 1 ? "" : "s"}`]));
+
+  // sources (by visitor, using where their first visit came from)
+  $("#sources").innerHTML = listHTML(sorted(countBy([...first.values()], e => sourceLabel(e.source))).slice(0, 10)
+    .map(([k, n]) => [k, `${n} (${pct(n, visitors.size)})`]));
+
+  // pages (views and visitors)
+  const pv = new Map();
+  for (const e of views) { const p = pv.get(e.page) || { n: 0, v: new Set() }; p.n++; p.v.add(e.visitor_id); pv.set(e.page, p); }
+  $("#pages").innerHTML = listHTML([...pv.entries()].sort((a, b) => b[1].v.size - a[1].v.size).slice(0, 10)
+    .map(([p, x]) => [pageLabel(p), `${x.v.size} visitor${x.v.size === 1 ? "" : "s"} · ${x.n} view${x.n === 1 ? "" : "s"}`]));
+
+  // devices + partner shops
+  const dev = sorted(countBy([...first.values()], e => e.device === "mobile" ? "Phone / tablet" : "Computer"));
+  const shops = sorted(countBy([...latest.values()].filter(e => e.store), e => `Shop QR: ${e.store}`));
+  $("#devices").innerHTML = listHTML([...dev, ...shops].map(([k, n]) => [k, `${n} visitor${n === 1 ? "" : "s"}`]));
+}
+
+requireAdmin().then(() => {
+  $("#range").addEventListener("click", e => {
+    const h = Number(e.target.dataset.h); if (!h) return;
+    hours = h; $$("#range .chip").forEach(c => c.setAttribute("aria-pressed", c === e.target)); load();
+  });
+  $("#cart-filter").addEventListener("click", e => {
+    const c = e.target.dataset.c; if (!c) return;
+    cartView = c; $$("#cart-filter .chip").forEach(x => x.setAttribute("aria-pressed", x === e.target)); draw();
+  });
+  $("#refresh").addEventListener("click", load);
+  load();
+});
+</script>
+</body>
+</html>

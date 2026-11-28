@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ &amp; Contact · MINI TWIN</title>
+<meta name="description" content="Handmade mini tennis racquet keychains. Your racquet, made mini.">
+<link rel="icon" href="img/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700&family=Courgette&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<header class="header"><div class="container">
+  <a href="index.html" class="logo"><img src="img/logo.png" alt="MINI TWIN"></a>
+  <nav class="nav" aria-label="Main"><a href="index.html">Home</a><a href="shop.html">Shop</a><a href="about.html">About</a><a href="oncourt.html">On court</a><a href="faq.html" aria-current="page">FAQ / Contact</a></nav>
+  <div class="header-actions">
+    <button class="icon-btn cart-btn" aria-label="Open cart"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg><span class="cart-count"></span></button>
+    <button class="icon-btn menu-btn" aria-label="Menu" aria-expanded="false"><svg width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="pointer-events:none"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </div>
+</div></header>
+<main>
+
+<section class="page-head"><div class="container"><h1>FAQ &amp; Contact</h1></div></section>
+<section class="section"><div class="container" style="max-width:820px">
+  <details open><summary>How close is the twin to my racquet?</summary><p>Very. We match frame colors, string color and overgrip from your photo. It's a handmade miniature, so tiny details are simplified.</p></details>
+  <details><summary>How big is it?</summary><p>About 10–12 cm long, light enough for keys and bag zippers.</p></details>
+  <details><summary>Do you do club or team orders?</summary><p>Yes. Coaches and clubs get bulk pricing from 10 pieces. Use the form below.</p></details>
+  <details id="shipping"><summary>Shipping policy</summary><p>Each twin is made to order and ships in 5–7 business days. Flat $6.99 shipping, free on orders over $60. Tracking sent by email.</p></details>
+  <details id="returns"><summary>Returns policy</summary><p>Custom pieces can't be returned. If something arrives damaged or wrong, <a href="#contact">contact us</a> within 5 days of delivery with photos of the issue, and we'll remake it free.</p></details>
+</div></section>
+<section class="section" id="contact" style="background:var(--chalk-2)"><div class="container" style="max-width:820px">
+  <h2>Contact us</h2>
+  <p class="muted" style="margin-bottom:1.5rem">Questions or club orders? Send us a message and we'll reply within 24 hours.</p>
+  <form class="form" id="contact-form">
+    <div class="form-2"><label>Name<input name="name" required></label><label>Email<input name="email" type="email" required></label></div>
+    <label>Message<textarea name="msg" rows="5" maxlength="5000" required></textarea></label>
+    <label style="position:absolute;left:-9999px" aria-hidden="true">Company<input name="company" tabindex="-1" autocomplete="off"></label>
+    <p class="notice" id="contact-status" role="status" hidden></p>
+    <button class="btn">Send message</button>
+  </form>
+</div></section>
+</main>
+<section class="newsletter"><div class="container">
+  <div><h2 style="margin:0">Join the club</h2><p>New racquet drops, restocks and club offers. No spam.</p></div>
+  <form><input type="email" required placeholder="you@email.com" aria-label="Email"><button class="btn btn-green">Sign up</button></form>
+</div></section>
+<footer class="footer"><div class="container">
+  <div class="footer-grid">
+    <div><img src="img/seal.png" alt="MINI TWIN seal" loading="lazy"></div>
+    <div><h3>Shop</h3><ul><li><a href="shop.html">All twins</a></li><li><a href="shop.html?brand=Custom">Custom twin</a></li><li><a href="about.html">Our story</a></li></ul></div>
+    <div><h3>Help</h3><ul><li><a href="faq.html#shipping">Shipping policy</a></li><li><a href="faq.html#returns">Returns policy</a></li><li><a href="faq.html#contact">Contact</a></li></ul></div>
+    <div><h3>Say hi</h3><ul><li><a href="faq.html#contact">Contact form</a></li><li><a href="https://instagram.com/minitwin.co" target="_blank" rel="noopener">Instagram @minitwin.co</a></li></ul></div>
+  </div>
+  <div class="footer-bottom">© 2026 MINI TWIN · Your racquet, made mini. Independent maker; not affiliated with any racquet company.</div>
+</div></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase-client.js"></script>
+<script src="js/products.js"></script>
+<script src="js/cart.js"></script>
+<script src="js/shop.js"></script>
+<script>
+document.getElementById("contact-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const form = e.target, f = new FormData(form), btn = form.querySelector(".btn"), status = document.getElementById("contact-status");
+  const show = msg => { status.textContent = msg; status.hidden = false; };
+  if (!sb) return show("Sorry, the form is unavailable right now. Please message us on Instagram.");
+  btn.disabled = true; btn.textContent = "Sending...";
+  const { data, error } = await sb.functions.invoke("contact", {
+    body: { name: f.get("name"), email: f.get("email"), message: f.get("msg"), company: f.get("company") },
+  });
+  if (error) {
+    let msg = "Sorry, that didn't send. Please try again.";
+    try { msg = (await error.context.json()).error || msg; } catch {}
+    btn.disabled = false; btn.textContent = "Send message";
+    return show(msg);
+  }
+  form.innerHTML = "<p><strong>Thanks, message sent!</strong> We'll reply to your email within 24 hours.</p>";
+});
+// open policy section when linked directly
+const d = location.hash && document.querySelector("details" + location.hash); if (d) d.open = true;
+</script>
+</body>
+</html>

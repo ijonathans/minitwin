@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Products · MINI TWIN Admin</title>
+<link rel="icon" href="../img/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin" hidden>
+<header class="admin-bar"><div class="container">
+  <a class="brand" href="index.html">MINI TWIN · Admin</a>
+  <nav><a href="index.html">Orders</a><a href="products.html" aria-current="page">Products</a><a href="stores.html">Stores</a><a href="discounts.html">Discounts</a><a href="reviews.html">Reviews</a><a href="analytics.html">Analytics</a><a href="../index.html" target="_blank">View store ↗</a>
+    <span class="muted" id="who" style="font-size:.85rem"></span><button id="signout">Sign out</button></nav>
+</div></header>
+
+<main><div class="container">
+  <h1>Products</h1>
+  <p class="muted" style="margin-bottom:1rem">Edit anything below, then press <strong>Save all changes</strong>. Untick <strong>Visible</strong> to hide a product for now; <strong>Delete</strong> removes it for good (past orders keep their details).</p>
+  <div class="prod-list" id="p-rows"></div>
+
+  <h2>Add a product</h2>
+  <form class="form card-box" id="add-product">
+    <div class="form-2">
+      <label>Name<input name="name" required placeholder="e.g. Gravity Twin"></label>
+      <label>Type<input name="brand" required placeholder="Spin, Control, Power or Custom" list="brand-list"></label>
+      <label>Price ($)<input name="price" type="number" min="0" step="0.01" required value="25"></label>
+    </div>
+    <div class="form-2">
+      <label>Photos (up to 8, first = main; resized automatically)<input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required></label>
+      <label>Note shown on the shop card (optional)<input name="note"></label>
+    </div>
+    <div class="toolbar"><label class="check"><input type="checkbox" name="featured"> Featured on home page</label>
+      <label class="check"><input type="checkbox" name="requires_photo"> Customer must upload a racquet photo</label></div>
+    <button class="btn btn-green">Add product</button>
+  </form>
+  <datalist id="brand-list"></datalist>
+
+  <h2>Options</h2>
+  <p class="muted" style="margin-bottom:1rem">String colors, grip brands, grip colors and finishes customers can choose. Customers can also pick "Other" and type their own string color, grip brand or grip color. Finishes can add to the price. The default "Standard" finish is built in and always free.</p>
+  <div class="opt-list" id="o-rows"></div>
+  <form class="card-box inline-form" id="add-option" style="margin-top:1rem">
+    <label class="fld">Type<select name="kind"><option value="strings">Strings</option><option value="grip_brand">Grip brand</option><option value="grip">Grip color</option><option value="finish">Finish</option></select></label>
+    <label class="fld">Label<input name="label" required placeholder="e.g. Green"></label>
+    <label class="fld">Extra ($)<input name="extra" type="number" min="0" step="0.01" inputmode="decimal" value="0"></label>
+    <button class="btn btn-sm btn-green">Add option</button>
+  </form>
+
+  <h2>Shipping</h2>
+  <form class="card-box inline-form" id="shipping">
+    <label class="fld">Flat rate ($)<input name="flat" type="number" min="0" step="0.01" inputmode="decimal"></label>
+    <label class="fld">Free shipping over ($)<input name="free" type="number" min="0" step="0.01" inputmode="decimal"></label>
+    <span class="unsaved-tag" style="align-self:center">Unsaved</span>
+  </form>
+</div></main>
+
+<div class="savebar" id="savebar" hidden role="region" aria-label="Unsaved changes">
+  <div class="container">
+    <span id="savebar-count">0 unsaved changes</span>
+    <div class="savebar-actions">
+      <button type="button" class="btn btn-sm btn-ghost" id="discard-all">Discard</button>
+      <button type="button" class="btn btn-sm" id="save-all">Save all changes</button>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="overlay"></div>
+<aside class="panel" id="photo-panel" aria-hidden="true" aria-labelledby="pp-title">
+  <div class="panel-head"><h2 style="margin:0" id="pp-title">Photos</h2><button class="icon-btn" id="pp-close" aria-label="Close">&#10005;</button></div>
+  <div class="panel-body">
+    <p class="muted" style="margin:0">The first photo is the main one in the shop, cart and checkout. Up to 8 photos.</p>
+    <div class="photo-grid" id="pp-grid"></div>
+    <label class="btn btn-green" style="text-align:center">Add photos<input type="file" id="pp-add" accept="image/jpeg,image/png,image/webp" multiple style="display:none"></label>
+    <p class="notice" id="pp-status" role="status"></p>
+  </div>
+</aside>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/supabase-client.js"></script>
+<script src="admin.js"></script>
+<script>
+const imgSrc = p => /^https?:\/\//.test(p || "") ? p : `../${p || ""}`;
+const cents = v => Math.round(parseFloat(v || 0) * 100);
+const slug = s => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+// ---------- Unsaved edits ----------
+// Remember edited rows so a re-render (after adding a product or closing photos) never loses them.
+function snapshotDirty(listSel) {
+  const snap = {};
+  $$(`${listSel} .dirty`).forEach(row => { snap[row.dataset.id] = {}; $$("input[name]", row).forEach(i => snap[row.dataset.id][i.name] = i.type === "checkbox" ? i.checked : i.value); });
+  return snap;
+}
+function restoreDirty(listSel, snap) {
+  Object.entries(snap).forEach(([id, vals]) => {
+    const row = $(`${listSel} [data-id="${CSS.escape(id)}"]`); if (!row) return;
+    Object.entries(vals).forEach(([n, v]) => { const i = $(`[name="${n}"]`, row); if (i) i.type === "checkbox" ? (i.checked = v) : (i.value = v); });
+    row.classList.add("dirty");
+  });
+  updateSaveBar();
+}
+function dirtyRows() { return $$("#p-rows .dirty, #o-rows .dirty, #shipping.dirty"); }
+function updateSaveBar() {
+  const n = dirtyRows().length;
+  $("#savebar").hidden = n === 0;
+  document.body.classList.toggle("has-savebar", n > 0);
+  $("#savebar-count").textContent = `${n} unsaved change${n === 1 ? "" : "s"}`;
+}
+
+async function loadProducts() {
+  const { data, error } = await sb.from("products").select("*").order("sort");
+  if (error) return toast(error.message);
+  const keep = snapshotDirty("#p-rows");
+  PRODUCTS_ADMIN = data;
+  $("#brand-list").innerHTML = [...new Set(data.map(p => p.brand))].map(b => `<option value="${esc(b)}">`).join("");
+  $("#p-rows").innerHTML = data.map(p => {
+    const n = (p.images || []).length || 1;
+    return `<article class="prod" data-id="${esc(p.id)}">
+    <div class="prod-photo">
+      <img src="${esc(imgSrc((p.images && p.images[0]) || p.img))}" alt="Main photo of ${esc(p.name)}">
+      <button type="button" class="btn btn-sm btn-ghost photos-btn">${n} photo${n === 1 ? "" : "s"}</button>
+    </div>
+    <div class="prod-fields">
+      <label class="fld f-name">Name<input name="name" value="${esc(p.name)}"></label>
+      <label class="fld f-brand">Type<input name="brand" value="${esc(p.brand)}" list="brand-list"></label>
+      <label class="fld f-price">Price ($)<input name="price" type="number" min="0" step="0.01" inputmode="decimal" value="${(p.price_cents / 100).toFixed(2)}"></label>
+      <label class="fld f-sort">Order<input name="sort" type="number" inputmode="numeric" value="${p.sort}"></label>
+      <label class="fld f-note">Note on shop card<input name="note" value="${esc(p.note || "")}" placeholder="Optional"></label>
+      <div class="f-toggles">
+        <label class="check"><input name="active" type="checkbox" ${p.active ? "checked" : ""}> Visible</label>
+        <label class="check"><input name="featured" type="checkbox" ${p.featured ? "checked" : ""}> Featured</label>
+        <label class="check"><input name="requires_photo" type="checkbox" ${p.requires_photo ? "checked" : ""}> Needs photo</label>
+      </div>
+    </div>
+    <div class="prod-actions">
+      <span class="badge status-badge ${p.active ? "paid" : "pending_payment"}">${p.active ? "Live" : "Hidden"}</span>
+      <span class="unsaved-tag">Unsaved</span>
+      <button type="button" class="btn btn-sm btn-ghost danger del">Delete</button>
+    </div></article>`; }).join("");
+  restoreDirty("#p-rows", keep);
+}
+
+async function loadOptions() {
+  const { data, error } = await sb.from("product_options").select("*").order("kind").order("sort");
+  if (error) return toast(error.message);
+  const keep = snapshotDirty("#o-rows");
+  // "Standard" finish is built into checkout (always $0), so it isn't listed here and can't be deleted.
+  $("#o-rows").innerHTML = data.filter(o => !(o.kind === "finish" && o.label === "Standard")).map(o => `<div class="opt" data-id="${o.id}">
+    <span class="badge opt-kind">${esc({ strings: "strings", grip: "grip color", grip_brand: "grip brand", finish: "finish" }[o.kind] || o.kind)}</span>
+    <label class="fld opt-label">Label<input name="label" value="${esc(o.label)}"></label>
+    <label class="fld opt-extra">Extra ($)<input name="extra" type="number" min="0" step="0.01" inputmode="decimal" value="${(o.extra_cents / 100).toFixed(2)}" ${o.kind === "finish" ? "" : "disabled title='Only finishes change the price'"}></label>
+    <label class="fld opt-sort">Order<input name="sort" type="number" inputmode="numeric" value="${o.sort}"></label>
+    <label class="check opt-active"><input name="active" type="checkbox" ${o.active ? "checked" : ""}> Visible</label>
+    <span class="unsaved-tag">Unsaved</span>
+    <button type="button" class="btn btn-sm btn-ghost danger del" aria-label="Delete option ${esc(o.label)}">Delete</button></div>`).join("");
+  restoreDirty("#o-rows", keep);
+}
+
+async function loadShipping() {
+  const { data } = await sb.from("settings").select("*").eq("id", 1).single();
+  if (!data) return;
+  $("#shipping [name=flat]").value = (data.shipping_flat_cents / 100).toFixed(2);
+  $("#shipping [name=free]").value = (data.free_shipping_over_cents / 100).toFixed(2);
+}
+
+// ---------- Photos ----------
+const MAX_PHOTOS = 8, MAX_SIDE = 1600;
+let PRODUCTS_ADMIN = [], ppProduct = null;
+const isBucketUrl = u => /\/product-images\//.test(u || "");
+const bucketPath = u => decodeURIComponent(u.split("/product-images/")[1].split("?")[0]);
+
+// Shrink a photo in the browser (phone photos are 3-6 MB) and return a JPEG blob.
+async function resizeImage(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => null);
+  if (!bmp) throw new Error(`${file.name}: can't read this image. Use JPG, PNG or WEBP.`);
+  const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+  const c = Object.assign(document.createElement("canvas"), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+}
+async function uploadPhotos(productId, files, onStep) {
+  const urls = [];
+  for (const [i, f] of [...files].entries()) {
+    onStep && onStep(i + 1, files.length);
+    const blob = await resizeImage(f);
+    const path = `${productId}/${Date.now()}-${i}.jpg`;
+    const { error } = await sb.storage.from("product-images").upload(path, blob, { contentType: "image/jpeg" });
+    if (error) throw error;
+    urls.push(sb.storage.from("product-images").getPublicUrl(path).data.publicUrl);
+  }
+  return urls;
+}
+async function saveImages(images) {
+  const { data, error } = await sb.from("products").update({ images }).eq("id", ppProduct.id).select("images").single();
+  if (error) throw error;
+  ppProduct.images = data.images;
+}
+function renderPanel() {
+  const imgs = ppProduct.images.length ? ppProduct.images : [ppProduct.img].filter(Boolean);
+  $("#pp-title").textContent = `Photos · ${ppProduct.name}`;
+  $("#pp-grid").innerHTML = imgs.map((u, i) => `<figure class="photo-item" data-i="${i}">
+      <img src="${esc(imgSrc(u))}" alt="Photo ${i + 1} of ${esc(ppProduct.name)}">
+      ${i === 0 ? '<span class="badge paid main-badge">Main</span>' : ""}
+      <figcaption>
+        <button type="button" class="btn btn-sm btn-ghost" data-act="left" aria-label="Move photo ${i + 1} earlier" ${i === 0 ? "disabled" : ""}>&#8592;</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-act="right" aria-label="Move photo ${i + 1} later" ${i === imgs.length - 1 ? "disabled" : ""}>&#8594;</button>
+        <button type="button" class="btn btn-sm" data-act="remove" aria-label="Remove photo ${i + 1}" ${imgs.length === 1 ? 'disabled title="A product needs at least one photo"' : ""}>Remove</button>
+      </figcaption></figure>`).join("");
+  $("#pp-add").disabled = imgs.length >= MAX_PHOTOS;
+  $("#pp-status").textContent = `${imgs.length} of ${MAX_PHOTOS} photos`;
+}
+function openPanel(id) {
+  ppProduct = PRODUCTS_ADMIN.find(p => p.id === id); if (!ppProduct) return;
+  if (!ppProduct.images || !ppProduct.images.length) ppProduct.images = [ppProduct.img].filter(Boolean);
+  renderPanel();
+  $("#photo-panel").classList.add("open"); $("#overlay").classList.add("open"); $("#photo-panel").setAttribute("aria-hidden", "false");
+}
+function closePanel() {
+  $("#photo-panel").classList.remove("open"); $("#overlay").classList.remove("open"); $("#photo-panel").setAttribute("aria-hidden", "true");
+  if (ppProduct) {
+    const row = $(`#p-rows [data-id="${CSS.escape(ppProduct.id)}"]`), n = ppProduct.images.length || 1;
+    if (row) { $(".prod-photo img", row).src = imgSrc(ppProduct.images[0] || ppProduct.img); $(".photos-btn", row).textContent = `${n} photo${n === 1 ? "" : "s"}`; }
+  }
+  ppProduct = null;
+}
+
+const val = (tr, n) => { const el = $(`[name=${n}]`, tr); return el.type === "checkbox" ? el.checked : el.value; };
+
+requireAdmin().then(() => {
+  loadProducts(); loadOptions(); loadShipping();
+
+  // ---- track edits
+  const markDirty = e => {
+    const row = e.target.closest("#p-rows .prod, #o-rows .opt, #shipping");
+    if (!row || !e.target.name) return;
+    row.classList.add("dirty"); updateSaveBar();
+  };
+  document.addEventListener("input", markDirty);
+  document.addEventListener("change", markDirty);
+  window.addEventListener("beforeunload", e => { if (dirtyRows().length) { e.preventDefault(); e.returnValue = ""; } });
+
+  // ---- save everything that changed, in one go
+  $("#save-all").addEventListener("click", async () => {
+    const btn = $("#save-all"); btn.disabled = true; btn.textContent = "Saving...";
+    const errors = []; let saved = 0;
+    for (const row of dirtyRows()) {
+      let res;
+      if (row.matches(".prod")) {
+        if (!val(row, "name").trim() || !val(row, "brand").trim()) { errors.push("A product needs a name and type"); continue; }
+        res = await sb.from("products").update({
+          name: val(row, "name").trim(), brand: val(row, "brand").trim(), price_cents: cents(val(row, "price")),
+          sort: parseInt(val(row, "sort")) || 0, featured: val(row, "featured"), requires_photo: val(row, "requires_photo"),
+          active: val(row, "active"), note: val(row, "note").trim() || null,
+        }).eq("id", row.dataset.id);
+        if (!res.error) { const b = $(".status-badge", row), live = val(row, "active"); b.className = `badge status-badge ${live ? "paid" : "pending_payment"}`; b.textContent = live ? "Live" : "Hidden"; }
+      } else if (row.matches(".opt")) {
+        if (!val(row, "label").trim()) { errors.push("An option needs a label"); continue; }
+        res = await sb.from("product_options").update({
+          label: val(row, "label").trim(), extra_cents: cents(val(row, "extra")), sort: parseInt(val(row, "sort")) || 0, active: val(row, "active"),
+        }).eq("id", row.dataset.id);
+      } else {
+        res = await sb.from("settings").update({
+          shipping_flat_cents: cents($("[name=flat]", row).value), free_shipping_over_cents: cents($("[name=free]", row).value),
+        }).eq("id", 1);
+      }
+      if (res.error) errors.push(res.error.code === "23505" ? "Two options can't have the same label" : res.error.message);
+      else { row.classList.remove("dirty"); saved++; }
+    }
+    btn.disabled = false; btn.textContent = "Save all changes";
+    updateSaveBar();
+    toast(errors.length ? `Saved ${saved}. Not saved: ${errors[0]}` : `Saved ${saved} change${saved === 1 ? "" : "s"}`);
+  });
+
+  $("#discard-all").addEventListener("click", async () => {
+    if (!confirm("Discard all unsaved changes?")) return;
+    dirtyRows().forEach(r => r.classList.remove("dirty"));
+    await Promise.all([loadProducts(), loadOptions(), loadShipping()]);
+    updateSaveBar(); toast("Changes discarded");
+  });
+
+  // ---- delete a product (and its uploaded photos)
+  $("#p-rows").addEventListener("click", async e => {
+    if (!e.target.closest(".del")) return;
+    const row = e.target.closest(".prod"), p = PRODUCTS_ADMIN.find(x => x.id === row.dataset.id);
+    if (!confirm(`Delete "${p ? p.name : row.dataset.id}" for good?\n\nIt disappears from the shop. Past orders keep their details. To hide it for now instead, untick Visible.`)) return;
+    const { error } = await sb.from("products").delete().eq("id", row.dataset.id);
+    if (error) return toast(error.message);
+    const files = ((p && p.images) || []).filter(isBucketUrl).map(bucketPath);
+    if (files.length) await sb.storage.from("product-images").remove(files);
+    PRODUCTS_ADMIN = PRODUCTS_ADMIN.filter(x => x.id !== row.dataset.id);
+    row.remove(); updateSaveBar(); toast("Product deleted");
+  });
+
+  $("#p-rows").addEventListener("click", e => {
+    const b = e.target.closest(".photos-btn"); if (b) openPanel(b.closest(".prod").dataset.id);
+  });
+  $("#pp-close").addEventListener("click", closePanel);
+  $("#overlay").addEventListener("click", closePanel);
+  document.addEventListener("keydown", e => e.key === "Escape" && ppProduct && closePanel());
+
+  $("#pp-grid").addEventListener("click", async e => {
+    const b = e.target.closest("button[data-act]"); if (!b || !ppProduct) return;
+    const i = +b.closest(".photo-item").dataset.i, imgs = [...ppProduct.images];
+    let removed = null;
+    if (b.dataset.act === "left" && i > 0) [imgs[i - 1], imgs[i]] = [imgs[i], imgs[i - 1]];
+    else if (b.dataset.act === "right" && i < imgs.length - 1) [imgs[i + 1], imgs[i]] = [imgs[i], imgs[i + 1]];
+    else if (b.dataset.act === "remove" && imgs.length > 1) { if (!confirm("Remove this photo from the product?")) return; removed = imgs.splice(i, 1)[0]; }
+    else return;
+    try {
+      await saveImages(imgs);
+      if (removed && isBucketUrl(removed)) await sb.storage.from("product-images").remove([bucketPath(removed)]);
+      renderPanel(); toast(removed ? "Photo removed" : "Order saved");
+    } catch (err) { toast(err.message); }
+  });
+
+  $("#pp-add").addEventListener("change", async e => {
+    const files = [...e.target.files]; e.target.value = "";
+    if (!files.length || !ppProduct) return;
+    const room = MAX_PHOTOS - ppProduct.images.length;
+    if (files.length > room) toast(`Only ${room} more photo${room === 1 ? "" : "s"} fit; adding the first ${room}.`);
+    try {
+      const urls = await uploadPhotos(ppProduct.id, files.slice(0, room), (n, t) => $("#pp-status").textContent = `Uploading ${n} of ${t}...`);
+      await saveImages([...ppProduct.images, ...urls]);
+      renderPanel(); toast(`${urls.length} photo${urls.length === 1 ? "" : "s"} added`);
+    } catch (err) { toast(err.message); renderPanel(); }
+  });
+
+  $("#add-product").addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = new FormData(e.target), files = [...e.target.querySelector("[name=images]").files], btn = e.target.querySelector(".btn");
+    if (!files.length) return toast("Add at least one photo");
+    if (files.length > MAX_PHOTOS) return toast(`Up to ${MAX_PHOTOS} photos per product`);
+    const id = `${slug(f.get("brand"))}-${slug(f.get("name"))}`;
+    if (PRODUCTS_ADMIN.some(p => p.id === id)) return toast("A product with that type + name already exists");
+    btn.disabled = true;
+    try {
+      const images = await uploadPhotos(id, files, (n, t) => btn.textContent = `Uploading ${n} of ${t}...`);
+      const { error } = await sb.from("products").insert({
+        id, name: f.get("name").trim(), brand: f.get("brand").trim(), price_cents: cents(f.get("price")), images,
+        note: f.get("note")?.trim() || null, featured: !!f.get("featured"), requires_photo: !!f.get("requires_photo"),
+        sort: (document.querySelectorAll("#p-rows tr").length + 1) * 10,
+      });
+      if (error) throw error.code === "23505" ? new Error("A product with that type + name already exists") : error;
+      toast("Product added"); e.target.reset(); loadProducts();
+    } catch (err) { toast(err.message); }
+    btn.disabled = false; btn.textContent = "Add product";
+  });
+
+  $("#o-rows").addEventListener("click", async e => {
+    if (!e.target.closest(".del")) return;
+    const row = e.target.closest(".opt"), label = val(row, "label");
+    if (!confirm(`Delete the option "${label}"?\n\nCustomers won't be able to pick it any more. To hide it for now instead, untick Visible.`)) return;
+    const { error } = await sb.from("product_options").delete().eq("id", row.dataset.id);
+    if (error) return toast(error.message);
+    row.remove(); updateSaveBar(); toast("Option deleted");
+  });
+
+  $("#add-option").addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const { error } = await sb.from("product_options").insert({
+      kind: f.get("kind"), label: f.get("label").trim(), extra_cents: f.get("kind") === "finish" ? cents(f.get("extra")) : 0, sort: 99,
+    });
+    if (error) return toast(error.code === "23505" ? "That option already exists" : error.message);
+    toast("Option added"); e.target.reset(); loadOptions();
+  });
+
+  $("#shipping").addEventListener("submit", e => { e.preventDefault(); $("#save-all").click(); });
+});
+</script>
+</body>
+</html>

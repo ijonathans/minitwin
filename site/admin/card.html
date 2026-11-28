@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Print thank-you cards · MINI TWIN Admin</title>
+<link rel="icon" href="../img/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style id="page-size">@page { size: letter landscape; margin: 0; }</style>
+<style>
+  :root { --chalk: #F3EDE1; --green: #183E2C; --clay: #C4553A; --ball: #D3ED4D; --muted: #55695c; --W: 120mm; --H: 85mm; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #d9d4c9; font-family: "DM Sans", system-ui, sans-serif; color: var(--green); }
+
+  /* ---------- Controls (screen only) ---------- */
+  .bar { max-width: 760px; margin: 0 auto; padding: 1.25rem 1rem; display: grid; gap: .8rem; }
+  .bar h1 { font: 700 1.4rem "Alegreya SC", serif; letter-spacing: .04em; }
+  .bar a.back { font-size: .9rem; color: var(--green); }
+  .box { background: #fff; border-radius: 14px; padding: 1rem 1.1rem; display: grid; gap: .7rem; }
+  .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: flex-end; }
+  .row label { display: grid; gap: .25rem; font-size: .85rem; font-weight: 600; }
+  .row input, .row select { font: inherit; font-weight: 400; padding: .5rem .7rem; border: 1.5px solid #b9b1a0; border-radius: 10px; background: #fff; color: var(--green); min-height: 42px; }
+  .row input { width: 7rem; }
+  button { font: 600 .95rem "DM Sans", sans-serif; background: var(--green); color: var(--chalk); border: 0; border-radius: 999px; padding: .65rem 1.2rem; cursor: pointer; min-height: 42px; }
+  button.ghost { background: transparent; color: var(--green); border: 1.5px solid var(--green); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .note { font-size: .85rem; line-height: 1.5; color: #3d5246; }
+  .note strong { color: var(--green); }
+  .tips { background: #fffbe9; border-radius: 10px; padding: .7rem .9rem; }
+  #status { font-weight: 600; }
+
+  /* ---------- Sheets ---------- */
+  #sheets { padding-bottom: 2rem; }
+  .sheet { background: #fff; margin: 0 auto 1.25rem; box-shadow: 0 8px 26px rgba(0,0,0,.18); display: grid; justify-content: center; align-content: center; }
+  .sheet.letter { width: 11in; height: 8.5in; grid-template-columns: repeat(2, var(--W)); grid-template-rows: repeat(2, var(--H)); }
+  .sheet.single { width: var(--W); height: var(--H); }
+  .sheet-caption { text-align: center; font-size: .8rem; color: #555; margin: -0.8rem 0 1.2rem; }
+  .sheet.letter .tcard { outline: .5px dashed #c9c2b4; outline-offset: 0; }
+  .empty { width: var(--W); height: var(--H); }
+
+  /* ---------- Thank-you card, 120 × 85 mm ---------- */
+  .tcard { width: var(--W); height: var(--H); position: relative; overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .tcard::before, .tcard::after { content: ""; position: absolute; pointer-events: none; }
+  .tcard::before { inset: 0.123in; border-radius: 0.145in; border: 2px solid; }
+  .tcard::after { inset: 0.174in; border-radius: 0.102in; border: .75px solid; opacity: .55; }
+
+  .front { background: var(--chalk); color: var(--green); display: grid; grid-template-columns: 1.682in 1fr; align-items: center; gap: 0.145in; padding: 0 0.29in 0 0.275in; }
+  .front::before, .front::after { border-color: var(--green); }
+  .front .seal { width: 1.653in; height: 1.653in; object-fit: contain; display: block; }
+  .front h2 { font: 700 0.319in/1 "Alegreya SC", serif; letter-spacing: .03em; white-space: nowrap; }
+  .front .for { font-size: 0.162in; margin-top: 0.043in; }
+  .front .rule { width: 0.464in; height: 1.5px; background: var(--clay); margin: 0.094in 0; }
+  .front .body { font-size: 0.138in; line-height: 1.42; }
+  .front .tag { margin-top: 0.102in; font: 700 0.11in "Alegreya SC", serif; letter-spacing: .1em; color: var(--muted); }
+
+  .back { background: var(--chalk); color: var(--green); display: flex; flex-direction: column; padding: 0.275in 0.29in 0.392in 0.29in; }
+  /* Same side margin (--side) for the top group and the "Made for" line, so their edges line up. */
+  .back { --side: 0.435in; }
+  .back .top { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 0.232in; padding: 0 var(--side); }
+  .back::before, .back::after { border-color: var(--green); }
+  .back .left { display: flex; flex-direction: column; justify-content: center; }
+  .back .icon { width: 0.493in; margin-bottom: 0.072in; }
+  .back h2 { font: 700 0.297in/1.02 "Alegreya SC", serif; letter-spacing: .04em; white-space: nowrap; }
+  .back .clip { font-size: 0.145in; margin-top: 0.065in; }
+  .back .handle { align-self: flex-start; margin-top: 0.094in; border: 1px solid var(--green); border-radius: 999px; padding: 0.029in 0.131in; font-weight: 700; font-size: 0.128in; }
+  .back .right { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .back .qr { width: 1.189in; height: 1.189in; background: #fffdf8; box-shadow: 0 0 0 .75px rgba(24,62,44,.35); border-radius: 0.087in; padding: 0.051in; }
+  .back .qr svg { width: 100%; height: 100%; display: block; }
+  .back .gift { font: 700 0.112in "Alegreya SC", serif; letter-spacing: .08em; color: var(--clay); margin-top: 0.065in; white-space: nowrap; }
+  .back .code { font: 700 0.19in "DM Sans", sans-serif; letter-spacing: .05em; margin-top: 0.014in; white-space: nowrap; }
+  .back .terms { font-size: 0.11in; color: var(--muted); margin-top: 0.014in; white-space: nowrap; }
+  .back .made { display: flex; align-items: flex-end; gap: 0.072in; font-size: 0.119in; margin-top: 0.072in; padding: 0 var(--side); }
+  .back .made span { flex: 1; border-bottom: .75px solid rgba(24,62,44,.55); height: 0.145in; }
+
+  .toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); background: var(--green); color: var(--chalk); padding: .6rem 1.1rem; border-radius: 999px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+
+  @media print {
+    body { background: none; }
+    .bar, .toast, .sheet-caption { display: none !important; }
+    #sheets { padding: 0; }
+    .sheet { margin: 0; box-shadow: none; break-after: page; page-break-after: always; }
+    .sheet:last-of-type { break-after: auto; page-break-after: auto; }
+  }
+</style>
+</head>
+<body hidden>
+<div class="bar">
+  <a class="back" href="index.html">← Back to admin</a>
+  <h1>Print thank-you cards</h1>
+  <div class="box">
+    <p class="note">Each card gets its own <strong>10% off, one-use code</strong> (no expiry) and a QR that opens the shop with the code ready. Write "Made for" by hand.
+      A code only starts working after you <strong>link it to an order</strong>: Admin → Orders → open the order → <em>Card code</em>.</p>
+    <div class="row">
+      <label>New cards<input id="count" type="number" min="1" max="80" step="1" value="8" inputmode="numeric"></label>
+      <label>Paper<select id="layout"><option value="letter">Letter landscape, 4 per sheet (cut)</option><option value="single">Card-size paper (120 × 85 mm), 1 per page</option></select></label>
+      <button id="create">Create codes &amp; show cards</button>
+    </div>
+    <div class="row">
+      <button class="ghost" id="reprint" disabled>Reprint unlinked codes</button>
+      <a href="discounts.html#card-codes" style="align-self:center;font-size:.9rem;color:var(--green)">See all codes / delete ↗</a>
+      <button id="print" disabled>Print</button>
+      <span id="status" class="note"></span>
+    </div>
+    <p class="note tips" id="tips"></p>
+  </div>
+</div>
+<div id="sheets"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
+<script src="../js/supabase-client.js"></script>
+<script src="admin.js"></script>
+<script>
+const PER_SHEET = 4, PERCENT = 10, ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+let current = [], unlinked = [];
+const randomCode = () => "TWIN-" + [...crypto.getRandomValues(new Uint8Array(5))].map(b => ALPH[b % ALPH.length]).join("");
+
+const TIPS = {
+  letter: "Print settings: Letter, <strong>Landscape</strong>, scale <strong>100% / Actual size</strong> (not Fit to page), margins <strong>None</strong>, <strong>Background graphics on</strong>, double-sided, <strong>flip on short edge</strong>. Backs are mirrored so each back lines up with its front. Cut along the dashed lines (cards are 120 × 85 mm).",
+  single: "Print settings: paper size <strong>120 × 85 mm</strong> (custom or card stock), margins <strong>None</strong>, <strong>Background graphics on</strong>, double-sided. Each card prints as front, then back.",
+};
+
+const frontHTML = () => `<section class="tcard front">
+    <img class="seal" src="../img/card-seal.png" alt="">
+    <div><h2>THANK YOU</h2><p class="for">for ordering your twin.</p><div class="rule"></div>
+      <p class="body">Hand-finished to match your racquet’s frame, strings and grip. Enjoy every match.</p>
+      <p class="tag">MADE BY HAND, FROM YOUR PHOTO</p></div>
+  </section>`;
+const backHTML = c => `<section class="tcard back"><div class="top">
+    <div class="left"><img class="icon" src="../img/card-racquets-green.png" alt="">
+      <h2>SHOW US<br>YOUR TWIN</h2><p class="clip">Snap a pic and tag us.</p><span class="handle">@minitwin.co</span></div>
+    <div class="right"><div class="qr">${qrSVG(codeLink(c.code), { dark: "#183E2C", light: "#fffdf8", margin: 1 })}</div>
+      <p class="gift">${c.percent}% OFF FOR A FRIEND</p><p class="code">${esc(c.code)}</p><p class="terms">One use · minitwin.store</p></div></div>
+    <div class="made">Made for:<span></span></div>
+  </section>`;
+
+function render(codes) {
+  current = codes;
+  const layout = $("#layout").value;
+  document.getElementById("page-size").textContent = layout === "letter" ? "@page { size: letter landscape; margin: 0; }" : "@page { size: 120mm 85mm; margin: 0; }";
+  $("#tips").innerHTML = TIPS[layout];
+  let html = "";
+  if (layout === "letter") {
+    for (let s = 0; s < codes.length; s += PER_SHEET) {
+      const group = codes.slice(s, s + PER_SHEET), n = Math.floor(s / PER_SHEET) + 1;
+      const cells = Array.from({ length: PER_SHEET }, (_, i) => group[i]);
+      html += `<div class="sheet letter fronts">${cells.map(c => c ? frontHTML() : `<div class="empty"></div>`).join("")}</div><p class="sheet-caption">Sheet ${n}: fronts</p>`;
+      // Mirror each row (2 columns) so backs line up when the sheet is flipped on its long edge.
+      const backs = [];
+      for (let r = 0; r < PER_SHEET / 2; r++) backs.push(cells[r * 2 + 1], cells[r * 2]);
+      html += `<div class="sheet letter backs">${backs.map(c => c ? backHTML(c) : `<div class="empty"></div>`).join("")}</div><p class="sheet-caption">Sheet ${n}: backs (${group.map(c => esc(c.code)).join(", ")})</p>`;
+    }
+  } else {
+    for (const c of codes) html += `<div class="sheet single">${frontHTML()}</div><div class="sheet single">${backHTML(c)}</div>`;
+  }
+  $("#sheets").innerHTML = html;
+  $("#print").disabled = !codes.length;
+  $("#status").textContent = codes.length ? `${codes.length} card${codes.length === 1 ? "" : "s"} ready: ${layout === "letter" ? `${Math.ceil(codes.length / PER_SHEET)} sheet(s), double-sided` : `${codes.length * 2} pages`}.` : "";
+  fitTitles();
+}
+function fitTitles() {
+  document.fonts.ready.then(() => document.querySelectorAll(".front h2").forEach(h => {
+    let size = parseFloat(getComputedStyle(h).fontSize);
+    while (h.scrollWidth > h.parentElement.clientWidth && size > 8) { size -= .5; h.style.fontSize = `${size}px`; }
+  }));
+}
+
+async function loadUnlinked() {
+  const { data } = await sb.from("discount_codes").select("code, percent, created_at").eq("kind", "thank_you").is("order_id", null).is("used_at", null).order("created_at");
+  unlinked = data || [];
+  $("#reprint").disabled = !unlinked.length;
+  $("#reprint").textContent = `Reprint unlinked codes (${unlinked.length})`;
+}
+
+async function createCodes(n) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const rows = [...new Set(Array.from({ length: n }, randomCode))].map(code => ({ code, kind: "thank_you", percent: PERCENT, expires_at: null }));
+    if (rows.length < n) continue;
+    const { data, error } = await sb.from("discount_codes").insert(rows).select("code, percent");
+    if (!error) return data;
+    if (error.code !== "23505") throw error; // retry only if a code happened to exist already
+  }
+  throw new Error("Could not create unique codes. Please try again.");
+}
+
+requireAdmin().then(() => {
+  $("#tips").innerHTML = TIPS.letter;
+  $("#create").addEventListener("click", async () => {
+    const n = Number($("#count").value);
+    if (!(Number.isInteger(n) && n >= 1 && n <= 80)) return toast("Choose 1 to 80 cards");
+    $("#create").disabled = true; $("#status").textContent = "Creating codes…";
+    try { const codes = await createCodes(n); render(codes); toast(`${codes.length} new codes created`); }
+    catch (e) { toast(e.message); $("#status").textContent = ""; }
+    $("#create").disabled = false; loadUnlinked();
+  });
+  $("#reprint").addEventListener("click", () => { render(unlinked); toast(`Showing ${unlinked.length} unlinked code(s)`); });
+  $("#layout").addEventListener("change", () => { if (current.length) render(current); else $("#tips").innerHTML = TIPS[$("#layout").value]; });
+  $("#print").addEventListener("click", () => print());
+  loadUnlinked();
+});
+</script>
+</body>
+</html>

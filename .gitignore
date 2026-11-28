@@ -1,0 +1,6 @@
+# Not part of the website repo
+_Backups/
+*.zip
+.DS_Store
+Thumbs.db
+desktop.ini
