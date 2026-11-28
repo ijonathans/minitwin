@@ -1,4 +1,6 @@
-// Stripe webhook: marks orders paid / cancelled / refunded and sends emails via Resend.
+// Stripe webhook: marks orders paid / refunded and sends emails via Resend.
+// Unpaid orders stay "pending_payment" when a checkout expires, so Admin → Orders can send a payment reminder
+// (send-payment-reminder) whose pay link opens a fresh checkout for the same order (resume-checkout).
 // On payment it also marks a thank-you code used (single use). Thank-you codes are printed on cards in batches
 // (Admin → Print cards) and linked to an order by hand in Admin → Orders, so none are created here.
 // Events: checkout.session.completed, checkout.session.async_payment_succeeded,
@@ -22,6 +24,8 @@ Deno.serve(async (req) => {
         if (obj.payment_status !== "paid") break; // async methods finish later
         const ship = obj.collected_information?.shipping_details ?? obj.shipping_details ?? null;
         const cd = obj.customer_details ?? {};
+        const ref = obj.client_reference_id ?? obj.metadata?.order_id ?? null;
+        const orderRef = typeof ref === "string" && /^[0-9a-f-]{36}$/i.test(ref) ? ref : null;
         const { data: order } = await db.from("orders")
           .update({
             status: "paid",
@@ -33,8 +37,10 @@ Deno.serve(async (req) => {
             shipping_address: ship?.address ?? cd.address ?? undefined,
             stripe_payment_intent: typeof obj.payment_intent === "string" ? obj.payment_intent : obj.payment_intent?.id ?? null,
             total_cents: obj.amount_total ?? undefined,
+            stripe_session_id: obj.id, // the checkout that was actually paid (a reminder may have created a newer one)
           })
-          .eq("stripe_session_id", obj.id)
+          // Match by our order id (set on every checkout, including reminder checkouts); fall back to the session id.
+          .eq(orderRef ? "id" : "stripe_session_id", orderRef ?? obj.id)
           .eq("status", "pending_payment") // idempotent: only the first delivery sends emails
           .select("*")
           .maybeSingle();
@@ -45,9 +51,7 @@ Deno.serve(async (req) => {
         break;
       }
       case "checkout.session.expired":
-        await db.from("orders")
-          .update({ status: "cancelled", admin_notes: "Checkout expired before payment." })
-          .eq("stripe_session_id", obj.id).eq("status", "pending_payment");
+        // Keep the order as "pending_payment" (not cancelled) so a payment reminder can still be sent.
         break;
       case "charge.refunded":
         if (obj.refunded && obj.payment_intent) {

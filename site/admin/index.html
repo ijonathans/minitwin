@@ -159,6 +159,11 @@ async function openOrder(id) {
     ${o.store ? `<div><h3>Source</h3><p>Ordered through <strong>${esc(o.store.name)}</strong>'s QR code · <a href="stores.html">Stores</a></p></div>` : ""}
     ${codeHTML}
     <div><h3>Customer</h3><p>${esc(o.customer_name || "—")}<br>${o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ""}${o.phone ? `<br>${esc(o.phone)}` : ""}</p></div>
+    ${o.status === "pending_payment" ? `<div><h3>Payment reminder</h3><div class="code-card">
+      <div class="muted" style="font-size:.9rem">${o.reminder_sent_at ? `Reminder sent ${fmtDate(o.reminder_sent_at)}.` : "Not sent yet."} The email comes from hello@minitwin.store with a link that opens payment for this exact order.</div>
+      <div class="row"><button type="button" class="btn btn-sm btn-green" id="send-reminder" ${o.email ? "" : "disabled"}>${o.reminder_sent_at ? "Send reminder again" : "Send payment reminder"}</button></div>
+      ${o.email ? "" : `<div class="muted" style="font-size:.85rem">No customer email on this order.</div>`}
+    </div></div>` : ""}
     <div><h3>Ship to</h3><p>${[a.line1, a.line2, [a.city, a.state, a.postal_code].filter(Boolean).join(" "), a.country].filter(Boolean).map(esc).join("<br>") || "—"}</p></div>
     ${o.notes ? `<div><h3>Customer notes</h3><p style="white-space:pre-wrap">${esc(o.notes)}</p></div>` : ""}
     <form class="form card-box" id="edit">
@@ -185,6 +190,18 @@ async function openOrder(id) {
     </form>`;
 
   $("#copy-code")?.addEventListener("click", () => copyText(tk.code, "Code copied"));
+  $("#send-reminder")?.addEventListener("click", async e => {
+    const again = o.reminder_sent_at ? `\n\nA reminder was already sent ${fmtDate(o.reminder_sent_at)}.` : "";
+    if (!confirm(`Email a payment reminder for MT-${o.order_number} to ${o.email}?${again}`)) return;
+    const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Sending…";
+    const { data, error } = await sb.functions.invoke("send-payment-reminder", { body: { order_id: o.id } });
+    let msg = data?.error;
+    if (error && !msg) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }
+    if (msg || !data?.ok) { btn.disabled = false; btn.textContent = o.reminder_sent_at ? "Send reminder again" : "Send payment reminder"; return toast(`Reminder not sent: ${msg || "unknown error"}`); }
+    toast(`Reminder emailed to ${data.to}`);
+    o.reminder_sent_at = data.sent_at;
+    load(); openOrder(o.id);
+  });
   $("#link-code")?.addEventListener("submit", async e => {
     e.preventDefault();
     const code = $("#link-input").value.trim().toUpperCase().replace(/\s+/g, "");
