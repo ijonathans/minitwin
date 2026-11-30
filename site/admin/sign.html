@@ -30,12 +30,27 @@
   .price { margin-top: .06in; font-weight: 600; font-size: .15in; }
   .at { margin-top: auto; font: 700 .12in "Alegreya SC", serif; letter-spacing: .14em; opacity: .8; }
   .url { font-size: .12in; margin-top: .03in; opacity: .8; }
-  @page { size: 5in 7in; margin: 0; }
-  @media print { body { background: none; } .bar { display: none; } .sign { margin: 0; box-shadow: none; } }
+  .bar label { display: flex; gap: .35rem; align-items: center; font-size: .9rem; cursor: pointer; }
+  .bar .tip { flex-basis: 100%; text-align: center; }
+  .sheet { display: none; }
+  @media print {
+    body { background: none; } .bar { display: none; } .sign { margin: 0; box-shadow: none; }
+    /* 2-up: two 5x7 signs, each turned 90°, stacked on one Letter page (7 x 5 in each). */
+    body.two > .sign { display: none; }
+    body.two .sheet { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3in; width: 8.5in; height: 10.95in; overflow: hidden; }
+    .slot { width: 7in; height: 5in; position: relative; }
+    .slot .sign { position: absolute; left: 1in; top: -1in; transform: rotate(90deg); }
+  }
 </style>
+<style id="page-size">@page { size: letter portrait; margin: 0; }</style>
 </head>
 <body class="admin" hidden>
-<div class="bar"><button onclick="print()">Print sign</button><span>5 × 7 in. In the print dialog set margins to "None" and turn on background graphics.</span></div>
+<div class="bar">
+  <button onclick="print()">Print sign</button>
+  <label><input type="radio" name="mode" value="two" checked> 2 per Letter page (turned sideways)</label>
+  <label><input type="radio" name="mode" value="one"> 1 sign on 5 × 7 paper</label>
+  <span class="tip" id="tip"></span>
+</div>
 <div class="sign" id="sign">
   <img class="wordmark" src="../img/wordmark-green.png" alt="MINI TWIN, your racquet made mini">
   <h1>Your racquet,<br>made mini</h1>
@@ -68,6 +83,26 @@ requireAdmin().then(async () => {
   $("#at").textContent = `Available at ${st.name}`;
   const min = Math.min(...(prices || []).map(p => p.price_cents));
   $("#price").textContent = isFinite(min) ? `From ${usd(min)} · shipped to you` : "";
+
+  // Print sheet: two copies of the finished sign, each turned 90° to fit 7 x 5 in, stacked on Letter paper.
+  const sheet = document.createElement("div"); sheet.className = "sheet";
+  for (let i = 0; i < 2; i++) {
+    const slot = document.createElement("div"); slot.className = "slot";
+    const copy = $("#sign").cloneNode(true);
+    copy.removeAttribute("id"); copy.querySelectorAll("[id]").forEach(el => el.removeAttribute("id"));
+    slot.appendChild(copy); sheet.appendChild(slot);
+  }
+  document.body.appendChild(sheet);
+
+  const setMode = mode => {
+    document.body.classList.toggle("two", mode === "two");
+    $("#page-size").textContent = mode === "two" ? "@page { size: letter portrait; margin: 0; }" : "@page { size: 5in 7in; margin: 0; }";
+    $("#tip").textContent = mode === "two"
+      ? "Prints 2 signs on one Letter page (8.5 × 11 in), each turned sideways; cut along the outer border. In the print dialog: Paper Letter, Margins None, Scale 100%, Background graphics on."
+      : "Prints 1 sign on 5 × 7 in paper. In the print dialog: Margins None, Background graphics on.";
+  };
+  document.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener("change", e => setMode(e.target.value)));
+  setMode("two");
 });
 </script>
 </body>
