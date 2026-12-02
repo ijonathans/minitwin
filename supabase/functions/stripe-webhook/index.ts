@@ -5,7 +5,8 @@
 // (Admin → Print cards) and linked to an order by hand in Admin → Orders, so none are created here.
 // Events: checkout.session.completed, checkout.session.async_payment_succeeded,
 //         checkout.session.expired, charge.refunded
-import { admin, env, esc, json, orderLabel, usd, verifyStripeSignature } from "../_shared/util.ts";
+import { admin, env, json, verifyStripeSignature } from "../_shared/util.ts";
+import { adminNewOrder, orderConfirmation } from "../_shared/email.ts";
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -71,10 +72,10 @@ Deno.serve(async (req) => {
 });
 
 // Mark the thank-you code this order used. Single use: only the first paid order gets it.
-// Promo codes (Admin → Discounts) can be used many times, so nothing is marked; usage is counted from orders.
+// Promo codes (Admin → Discounts) and influencer codes can be used many times, so nothing is marked; usage is counted from orders.
 async function useCode(db: any, order: any) {
   const { data: c } = await db.from("discount_codes").select("kind").eq("code", order.discount_code).maybeSingle();
-  if (c?.kind === "promo") return;
+  if (c && c.kind !== "thank_you") return;
   const { data } = await db.from("discount_codes").update({ used_order_id: order.id, used_at: new Date().toISOString() })
     .eq("code", order.discount_code).eq("kind", "thank_you").is("used_at", null).select("code").maybeSingle();
   if (!data) {
@@ -83,42 +84,21 @@ async function useCode(db: any, order: any) {
   }
 }
 
-const show = (v: string | null) => v && v.startsWith("Other: ") ? `${v.slice(7)} (custom)` : v ?? "";
-
 async function sendOrderEmails(db: any, order: any) {
   const key = env("RESEND_API_KEY"), from = env("FROM_EMAIL"), adminTo = env("ADMIN_EMAIL");
   if (!key || !from) { console.warn("Resend not configured; skipping emails"); return; }
   const { data: items } = await db.from("order_items").select("*").eq("order_id", order.id).order("id");
-  const label = orderLabel(order.order_number);
-  const a = order.shipping_address ?? {};
-  const addr = [order.customer_name, a.line1, a.line2, [a.city, a.state, a.postal_code].filter(Boolean).join(" "), a.country]
-    .filter(Boolean).map(esc).join("<br>");
-  const rows = (items ?? []).map((i: any) =>
-    `<tr><td style="padding:6px 0">${esc(i.product_name)} × ${i.qty}<br><span style="color:#666;font-size:13px">Strings: ${esc(show(i.strings))} · Grip: ${i.grip_brand ? `${esc(show(i.grip_brand))}, ` : ""}${esc(show(i.grip))}${i.finish && i.finish !== "Standard" ? ` · ${esc(i.finish)}` : ""}${i.photo_path ? " · photo received" : ""}</span></td><td style="text-align:right">${usd(i.unit_price_cents * i.qty)}</td></tr>`).join("");
-  const table = `<table style="width:100%;border-collapse:collapse;font-size:15px">${rows}
-    ${order.discount_cents ? `<tr><td style="padding-top:6px">Discount (${esc(order.discount_code)})</td><td style="text-align:right;padding-top:6px">−${usd(order.discount_cents)}</td></tr>` : ""}
-    <tr><td style="padding-top:10px;border-top:1px solid #ddd">Shipping</td><td style="text-align:right;padding-top:10px;border-top:1px solid #ddd">${order.shipping_cents ? usd(order.shipping_cents) : "Free"}</td></tr>
-    <tr><td><strong>Total</strong></td><td style="text-align:right"><strong>${usd(order.total_cents)}</strong></td></tr></table>`;
-  const wrap = (inner: string) => `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#1d1d1d">${inner}</div>`;
   const site = env("SITE_URL").split(",")[0].trim().replace(/\/$/, "");
 
-  const send = (to: string, subject: string, html: string, replyTo?: string) =>
+  const send = (to: string, m: { subject: string; html: string; text: string }, replyTo?: string) =>
     fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from, to: [to], subject, html, reply_to: replyTo }),
+      body: JSON.stringify({ from, to: [to], subject: m.subject, html: m.html, text: m.text, reply_to: replyTo }),
     }).then(async (r) => { if (!r.ok) console.error("resend", r.status, await r.text()); });
 
   const jobs: Promise<unknown>[] = [];
-  if (order.email)
-    jobs.push(send(order.email, `Your MINI TWIN order ${label}`, wrap(
-      `<h2>Thanks for your order!</h2><p>Order <strong>${label}</strong> is confirmed and paid. We'll start making your twin and email you tracking once it ships.</p>
-       ${table}<h3 style="margin-top:24px">Shipping to</h3><p>${addr}</p>
-       <p style="color:#666;font-size:13px">Questions? Just reply to this email.</p>`), adminTo || undefined));
-  if (adminTo)
-    jobs.push(send(adminTo, `New order ${label} · ${usd(order.total_cents)}`, wrap(
-      `<h2>New paid order ${label}</h2><p>${esc(order.email)}${order.phone ? ` · ${esc(order.phone)}` : ""}</p>
-       ${table}<h3>Ship to</h3><p>${addr}</p>${order.notes ? `<h3>Customer notes</h3><p>${esc(order.notes)}</p>` : ""}
-       ${site ? `<p><a href="${site}/admin/index.html#${order.id}">Open in admin →</a></p>` : ""}`)));
+  if (order.email) jobs.push(send(order.email, orderConfirmation(order, items ?? [], site), adminTo || undefined));
+  if (adminTo) jobs.push(send(adminTo, adminNewOrder(order, items ?? [], site)));
   await Promise.allSettled(jobs);
 }

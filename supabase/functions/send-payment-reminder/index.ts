@@ -2,10 +2,8 @@
 // Emails the customer a reminder from hello@minitwin.store with a pay link (minitwin.store/pay.html?t=<resume_token>)
 // that opens a fresh checkout for the same order, then records reminder_sent_at.
 // Sender: REMINDER_FROM_EMAIL secret if set, otherwise "Jonathan from MINI TWIN <hello@minitwin.store>".
-import { admin, cors, env, esc, json, orderLabel, siteOrigins, usd } from "../_shared/util.ts";
-
-const show = (v: string | null) => v && v.startsWith("Other: ") ? `${v.slice(7)} (custom)` : v ?? "";
-const INSTAGRAM = "https://instagram.com/minitwin.co";
+import { admin, cors, env, json, orderLabel, siteOrigins } from "../_shared/util.ts";
+import { paymentReminder } from "../_shared/email.ts";
 
 Deno.serve(async (req) => {
   const h = cors(req);
@@ -35,46 +33,12 @@ Deno.serve(async (req) => {
   const { data: items } = await db.from("order_items").select("*").eq("order_id", order.id).order("id");
   const site = siteOrigins()[0];
   const payUrl = `${site}/pay.html?t=${order.resume_token}`;
-  const siteHost = site.replace(/^https?:\/\//, "");
-  const first = (order.customer_name || "").trim().split(/\s+/)[0];
-  const hi = first ? `Hi ${esc(first)},` : "Hi there,";
-
-  const list = (items ?? []).map((i: any) =>
-    `<tr><td style="padding:6px 0">${esc(i.product_name)}${i.qty > 1 ? ` × ${i.qty}` : ""}<br><span style="color:#666;font-size:13px">Strings: ${esc(show(i.strings))} · Grip: ${i.grip_brand ? `${esc(show(i.grip_brand))}, ` : ""}${esc(show(i.grip))}</span></td></tr>`).join("");
-
-  const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#1d1d1d;font-size:15px;line-height:1.5">
-    <p>${hi}</p>
-    <p>Looks like you left a Mini Twin order in your cart. It's still there whenever you're ready:</p>
-    <div style="margin:16px 0;padding:14px 16px;border:1px solid #183E2C;border-radius:10px;background:#F3EDE1">
-      <table style="width:100%;border-collapse:collapse;font-size:15px">${list}
-        <tr><td style="padding-top:8px;border-top:1px solid #d9d2c3"><strong>Total ${usd(order.total_cents)}</strong>${order.shipping_cents ? " incl. shipping" : " · free shipping"}</td></tr></table>
-      <p style="margin:14px 0 2px"><a href="${payUrl}" style="display:inline-block;background:#183E2C;color:#F3EDE1;text-decoration:none;padding:11px 20px;border-radius:999px;font-weight:bold">Complete my order</a></p>
-    </div>
-    <p>Each one is custom-built to match your racquet's colors, strings and grip. Make sure to let us know what kind of overgrip and string you have!</p>
-    <p>If you have any questions before ordering, just reply to this email.</p>
-    <p>Thanks,<br>Jonathan<br><span style="color:#55695c">Mini Twin | <a href="${site}" style="color:#55695c">${esc(siteHost)}</a> | <a href="${INSTAGRAM}" style="color:#55695c">@minitwin.co</a></span></p>
-  </div>`;
-
-  const text = `${first ? `Hi ${first},` : "Hi there,"}
-
-Looks like you left a Mini Twin order in your cart. It's still there whenever you're ready:
-${(items ?? []).map((i: any) => `- ${i.product_name}${i.qty > 1 ? ` x ${i.qty}` : ""} (strings: ${show(i.strings)}, grip: ${i.grip_brand ? `${show(i.grip_brand)}, ` : ""}${show(i.grip)})`).join("\n")}
-Total ${usd(order.total_cents)}
-
-Complete my order: ${payUrl}
-
-Each one is custom-built to match your racquet's colors, strings and grip. Make sure to let us know what kind of overgrip and string you have!
-
-If you have any questions before ordering, just reply to this email.
-
-Thanks,
-Jonathan
-Mini Twin | ${siteHost} | @minitwin.co (${INSTAGRAM})`;
+  const m = paymentReminder(order, items ?? [], site, payUrl);
 
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from, to: [order.email], reply_to: replyTo, subject: "You left something in your cart - Mini Twin", html, text }),
+    body: JSON.stringify({ from, to: [order.email], reply_to: replyTo, subject: m.subject, html: m.html, text: m.text }),
   });
   if (!r.ok) { console.error("resend", r.status, await r.text()); return json({ error: "The email couldn't be sent. Try again." }, 502, h); }
 

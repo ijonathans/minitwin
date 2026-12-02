@@ -1,9 +1,8 @@
 // POST { order_id }  (admin only: "Send review request" in Admin → Orders, for Shipped orders)
 // Emails the customer from hello@minitwin.store with a link to minitwin.store/review.html?t=<resume_token>,
 // then records review_email_at. Sender: REMINDER_FROM_EMAIL secret if set, else "Jonathan from MINI TWIN <hello@minitwin.store>".
-import { admin, cors, env, esc, json, orderLabel, siteOrigins } from "../_shared/util.ts";
-
-const INSTAGRAM = "https://instagram.com/minitwin.co";
+import { admin, cors, env, json, orderLabel, siteOrigins } from "../_shared/util.ts";
+import { reviewRequest } from "../_shared/email.ts";
 
 Deno.serve(async (req) => {
   const h = cors(req);
@@ -34,32 +33,12 @@ Deno.serve(async (req) => {
 
   const site = siteOrigins()[0];
   const reviewUrl = `${site}/review.html?t=${order.resume_token}`;
-  const siteHost = site.replace(/^https?:\/\//, "");
-  const first = (order.customer_name || "").trim().split(/\s+/)[0];
-
-  const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#1d1d1d;font-size:15px;line-height:1.5">
-    <p>${first ? `Hi ${esc(first)},` : "Hi there,"}</p>
-    <p>Your Mini Twin should have landed by now. We'd love to hear how it turned out.</p>
-    <p style="margin:22px 0"><a href="${reviewUrl}" style="display:inline-block;background:#183E2C;color:#F3EDE1;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:bold">Leave a quick review</a></p>
-    <p>It takes a minute: a star rating, a few words, and a photo of it on your bag if you have one.</p>
-    <p>Thanks,<br>Jonathan<br><span style="color:#55695c">Mini Twin | <a href="${site}" style="color:#55695c">${esc(siteHost)}</a> | <a href="${INSTAGRAM}" style="color:#55695c">@minitwin.co</a></span></p>
-  </div>`;
-  const text = `${first ? `Hi ${first},` : "Hi there,"}
-
-Your Mini Twin should have landed by now. We'd love to hear how it turned out.
-
-Leave a quick review: ${reviewUrl}
-
-It takes a minute: a star rating, a few words, and a photo of it on your bag if you have one.
-
-Thanks,
-Jonathan
-Mini Twin | ${siteHost} | @minitwin.co (${INSTAGRAM})`;
+  const m = reviewRequest(order, site, reviewUrl);
 
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from, to: [order.email], reply_to: replyTo, subject: "How's your twin? - Mini Twin", html, text }),
+    body: JSON.stringify({ from, to: [order.email], reply_to: replyTo, subject: m.subject, html: m.html, text: m.text }),
   });
   if (!r.ok) { console.error("resend", r.status, await r.text()); return json({ error: "The email couldn't be sent. Try again." }, 502, h); }
 

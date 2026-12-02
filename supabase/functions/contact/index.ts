@@ -1,6 +1,7 @@
 // POST { name, email, message, company? }  (company = hidden honeypot; bots fill it)
 // Saves the message and emails it to CONTACT_EMAIL (default hello@minitwin.store) with reply-to = customer.
-import { admin, cors, env, esc, json } from "../_shared/util.ts";
+import { admin, cors, env, json, siteOrigins } from "../_shared/util.ts";
+import { adminContact } from "../_shared/email.ts";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -31,17 +32,13 @@ Deno.serve(async (req) => {
 
   const key = env("RESEND_API_KEY"), from = env("FROM_EMAIL"), to = env("CONTACT_EMAIL", "hello@minitwin.store");
   if (key && from) {
+    const m = adminContact({ name, email, message }, siteOrigins()[0]);
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         from, to: [to], reply_to: email,
-        subject: `MINI TWIN message from ${name}`,
-        html: `<div style="font-family:Arial,sans-serif;max-width:560px;color:#1d1d1d">
-          <h2>New message from the website</h2>
-          <p><strong>${esc(name)}</strong> &lt;${esc(email)}&gt;</p>
-          <p style="white-space:pre-wrap;border-left:3px solid #ddd;padding-left:12px">${esc(message)}</p>
-          <p style="color:#666;font-size:13px">Hit Reply to answer ${esc(name)} directly.</p></div>`,
+        subject: m.subject, html: m.html, text: m.text,
       }),
     });
     if (r.ok) await db.from("contact_messages").update({ emailed: true }).eq("id", row.id);

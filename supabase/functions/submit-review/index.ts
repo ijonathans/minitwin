@@ -5,7 +5,8 @@
 //           returns { ok, upload?: { path, token } } (signed upload slot in community-images)
 //   POST { action: "photo", token }    -> after the upload, attaches the photo to the review.
 // One review per order. Only Shipped orders can be reviewed. The admin approves it in Admin → Reviews (tick Visible).
-import { admin, cors, env, esc, json, orderLabel, siteOrigins } from "../_shared/util.ts";
+import { admin, cors, env, json, orderLabel, siteOrigins } from "../_shared/util.ts";
+import { adminNewReview } from "../_shared/email.ts";
 
 const PHOTO_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -84,17 +85,11 @@ Deno.serve(async (req) => {
   // Tell the shop owner.
   const key = env("RESEND_API_KEY"), from = env("FROM_EMAIL"), adminTo = env("ADMIN_EMAIL");
   if (key && from && adminTo) {
-    const label = orderLabel(order.order_number);
-    const site = siteOrigins()[0];
-    const html = `<div style="font-family:Arial,sans-serif;max-width:560px;color:#1d1d1d;font-size:15px;line-height:1.5">
-      <p><b>${"★".repeat(rating)}${"☆".repeat(5 - rating)}</b> from <b>${esc(author)}</b> (${label})</p>
-      ${text ? `<blockquote style="margin:0 0 14px;padding:8px 14px;border-left:3px solid #183E2C;background:#f6f3ec">${esc(text).replace(/\n/g, "<br>")}</blockquote>` : ""}
-      <p>${ext ? "They added a photo. " : ""}It's hidden until you approve it.</p>
-      <p><a href="${site}/admin/reviews.html">Open Admin → Reviews</a></p></div>`;
+    const m = adminNewReview({ rating, author, body: text, orderNumber: order.order_number, hasPhoto: !!ext }, siteOrigins()[0]);
     try {
       await fetch("https://api.resend.com/emails", {
         method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ from, to: [adminTo], subject: `New ${rating}★ review from ${author.split(" ")[0]} (${label})`, html }),
+        body: JSON.stringify({ from, to: [adminTo], subject: m.subject, html: m.html, text: m.text }),
       });
     } catch (e) { console.error("admin email", e); }
   }
