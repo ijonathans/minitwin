@@ -13,7 +13,7 @@
 <body class="admin" hidden>
 <header class="admin-bar"><div class="container">
   <a class="brand" href="index.html">MINI TWIN · Admin</a>
-  <nav><a href="index.html" aria-current="page">Orders</a><a href="products.html">Products</a><a href="stores.html">Stores</a><a href="discounts.html">Discounts</a><a href="reviews.html">Reviews</a><a href="analytics.html">Analytics</a><a href="../index.html" target="_blank">View store ↗</a>
+  <nav><a href="index.html" aria-current="page">Orders</a><a href="products.html">Products</a><a href="stores.html">Stores</a><a href="influencers.html">Influencers</a><a href="discounts.html">Discounts</a><a href="reviews.html">Reviews</a><a href="analytics.html">Analytics</a><a href="../index.html" target="_blank">View store ↗</a>
     <span class="muted" id="who" style="font-size:.85rem"></span><button id="signout">Sign out</button></nav>
 </div></header>
 
@@ -33,6 +33,7 @@
     <input type="search" id="q" placeholder="Search order #, name, email, code" aria-label="Search orders">
     <button class="btn btn-sm btn-ghost" id="refresh">Refresh</button>
     <button class="btn btn-sm btn-green" id="export">Export CSV</button>
+    <button class="btn btn-sm btn-green" id="new-gift" title="Free order for an influencer: no payment, no receipt">+ Gifted order</button>
   </div>
 
   <div class="tbl-wrap"><table class="tbl stack">
@@ -52,12 +53,16 @@
 <script src="admin.js"></script>
 <script>
 const showOpt = v => typeof v === "string" && v.startsWith("Other: ") ? `${v.slice(7)} (custom)` : (v ?? "");
-const FILTERS = { active: ["paid", "printing"], all: STATUSES, ...Object.fromEntries(STATUSES.map(s => [s, [s]])) };
-const FILTER_LABEL = { active: "To do", all: "All", ...STATUS_LABEL };
+const FILTERS = { active: ["paid", "printing"], all: STATUSES, ...Object.fromEntries(STATUSES.map(s => [s, [s]])), gifted: STATUSES };
+const FILTER_LABEL = { active: "To do", all: "All", ...STATUS_LABEL, gifted: "🎁 Gifted" };
+// Influencers (stores with kind = "influencer"), by id. Gifted orders point at one through orders.influencer_id.
+let influencers = {};
+const handleOf = i => !i ? "" : i.handle ? `@${i.handle.replace(/^@/, "")}` : i.name;
+const POST_LABEL = { waiting: "Waiting for post", posted: "Posted", no_post: "No post" };
 let filter = "active", orders = [], storeFilter = new URLSearchParams(location.search).get("store") || "";
 const codeFilter = (new URLSearchParams(location.search).get("code") || "").toUpperCase(); // from Discounts → "Orders"
 const PAID = ["paid", "printing", "shipped"];
-const ORDER_SELECT = "*, order_items(*), store:stores(id, name, slug), thanks:discount_codes!discount_codes_order_id_fkey(code, percent, expires_at, used_at, used_order_id)";
+const ORDER_SELECT = "*, order_items(*), store:stores(id, name, slug, kind), thanks:discount_codes!discount_codes_order_id_fkey(code, percent, expires_at, used_at, used_order_id)";
 const one = v => Array.isArray(v) ? v[0] : v;
 const codeState = c => !c ? null : c.used_at ? "used" : c.expires_at && new Date(c.expires_at) < new Date() ? "expired" : "unused";
 
@@ -66,6 +71,7 @@ async function load() {
   if (storeFilter === "none") q = q.is("store_id", null);
   else if (storeFilter) q = q.eq("store_id", storeFilter);
   if (codeFilter) q = q.eq("discount_code", codeFilter);
+  if (filter === "gifted") q = q.eq("is_gift", true);
   const { data, error } = await q.order("created_at", { ascending: false }).limit(500);
   if (error) return toast(error.message);
   orders = data; draw(); stats();
@@ -95,11 +101,11 @@ function draw() {
   const list = visible();
   $("#rows").innerHTML = list.length ? list.map(o => `
     <tr class="clickable" data-id="${o.id}" tabindex="0">
-      <td data-label="Order"><strong>MT-${o.order_number}</strong>${o.order_items.some(i => i.photo_path) ? ' <span class="muted" style="font-size:.8rem">· photo</span>' : ""}${o.store ? `<span class="src-badge" title="Ordered through this shop's QR code">${esc(o.store.name)}</span>` : ""}${o.discount_code ? `<span class="src-badge" title="Used a thank-you code">−${usd(o.discount_cents)}</span>` : ""}</td>
+      <td data-label="Order"><strong>MT-${o.order_number}</strong>${o.order_items.some(i => i.photo_path) ? ' <span class="muted" style="font-size:.8rem">· photo</span>' : ""}${o.is_gift ? `<span class="src-badge gift" title="Free order for an influencer">🎁 Gifted${influencers[o.influencer_id] ? ` · ${esc(handleOf(influencers[o.influencer_id]))}` : ""}</span>` : ""}${o.store ? `<span class="src-badge" title="${o.store.kind === "influencer" ? "Ordered through this influencer's link" : "Ordered through this shop's QR code"}">${esc(o.store.kind === "influencer" ? handleOf(o.store) || o.store.name : o.store.name)}</span>` : ""}${o.discount_code ? `<span class="src-badge" title="Used a thank-you code">−${usd(o.discount_cents)}</span>` : ""}</td>
       <td data-label="Date">${fmtDate(o.paid_at || o.created_at)}</td>
       <td data-label="Customer">${esc(o.customer_name || "—")}<br><span class="muted" style="font-size:.8rem">${esc(o.email || "")}</span></td>
       <td data-label="Items">${o.order_items.reduce((n, i) => n + i.qty, 0)}</td>
-      <td data-label="Total">${usd(o.total_cents)}</td>
+      <td data-label="Total">${o.is_gift ? `<span class="muted">Gifted</span>` : usd(o.total_cents)}</td>
       <td data-label="Status"><span class="badge ${o.status}">${STATUS_LABEL[o.status]}</span></td>
     </tr>`).join("") : `<tr class="empty-row"><td colspan="6">No orders here yet.</td></tr>`;
 }
@@ -126,6 +132,7 @@ async function openOrder(id) {
     tk?.used_order_id ? sb.from("orders").select("id, order_number").eq("id", tk.used_order_id).maybeSingle() : { data: null },
     o.discount_code ? sb.from("discount_codes").select("order_id, kind").eq("code", o.discount_code).maybeSingle() : { data: null },
   ]);
+  const review = o.status === "shipped" ? (await sb.from("community_posts").select("id, rating, active").eq("order_id", o.id).maybeSingle()).data : null;
   const fromOrder = codeFrom.data?.order_id ? (await sb.from("orders").select("id, order_number").eq("id", codeFrom.data.order_id).maybeSingle()).data : null;
   const orderLink = x => x ? `<a href="#${x.id}" data-open="${x.id}">MT-${x.order_number}</a>` : "another order";
   const until = tk?.expires_at ? new Date(tk.expires_at).toLocaleDateString() : null;
@@ -152,11 +159,16 @@ async function openOrder(id) {
           ? `<div class="photo-thumb"><a href="${urlFor(i.photo_path)}" target="_blank" rel="noopener"><img src="${urlFor(i.photo_path)}" alt="Customer racquet photo"></a></div>`
           : `<div class="meta">Photo not uploaded</div>`) : ""}
       </div><div>${usd(i.unit_price_cents * i.qty)}</div></div>`).join("")}
-      ${o.discount_cents ? `<div class="item-row"><div>Discount: code ${esc(o.discount_code)} <span class="muted" style="font-size:.85rem">(${codeFrom.data?.kind === "promo" ? `promo code · <a href="discounts.html">Discounts</a>` : `from ${orderLink(fromOrder)}`})</span></div><div>−${usd(o.discount_cents)}</div></div>` : ""}
+      ${o.is_gift ? `<div class="item-row"><div>Gifted (no charge) <span class="muted" style="font-size:.85rem">· retail value ${usd(o.subtotal_cents)}</span></div><div>−${usd(o.discount_cents)}</div></div>` : ""}
+      ${o.discount_cents && !o.is_gift ? `<div class="item-row"><div>Discount: code ${esc(o.discount_code)} <span class="muted" style="font-size:.85rem">(${codeFrom.data?.kind === "promo" ? `promo code · <a href="discounts.html">Discounts</a>` : `from ${orderLink(fromOrder)}`})</span></div><div>−${usd(o.discount_cents)}</div></div>` : ""}
       <div class="item-row"><div>Shipping</div><div>${o.shipping_cents ? usd(o.shipping_cents) : "Free"}</div></div>
       <div class="item-row"><div><strong>Total</strong></div><div><strong>${usd(o.total_cents)}</strong></div></div>
       <div style="margin-top:.5rem">${stripeLink(o)}</div></div>
-    ${o.store ? `<div><h3>Source</h3><p>Ordered through <strong>${esc(o.store.name)}</strong>'s QR code · <a href="stores.html">Stores</a></p></div>` : ""}
+    ${o.store ? `<div><h3>Source</h3><p>${o.store.kind === "influencer"
+      ? `Ordered through <strong>${esc(o.store.name)}</strong>'s link · <a href="influencers.html">Influencers</a>`
+      : `Ordered through <strong>${esc(o.store.name)}</strong>'s QR code · <a href="stores.html">Stores</a>`}</p></div>` : ""}
+    ${o.is_gift ? giftHTML(o) : ""}
+    ${o.status === "shipped" ? reviewHTML(o, review) : ""}
     ${codeHTML}
     <div><h3>Customer</h3><p>${esc(o.customer_name || "—")}<br>${o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ""}${o.phone ? `<br>${esc(o.phone)}` : ""}</p></div>
     ${o.status === "pending_payment" ? `<div><h3>Payment reminder</h3><div class="code-card">
@@ -190,6 +202,32 @@ async function openOrder(id) {
     </form>`;
 
   $("#copy-code")?.addEventListener("click", () => copyText(tk.code, "Code copied"));
+  $("#send-review")?.addEventListener("click", async e => {
+    const again = o.review_email_at ? `\n\nA review request was already sent ${fmtDate(o.review_email_at)}.` : "";
+    if (!confirm(`Email a review request for MT-${o.order_number} to ${o.email}?${again}`)) return;
+    const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Sending…";
+    const { data, error } = await sb.functions.invoke("send-review-request", { body: { order_id: o.id } });
+    let msg = data?.error;
+    if (error && !msg) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }
+    if (msg || !data?.ok) { btn.disabled = false; btn.textContent = o.review_email_at ? "Send again" : "Send review request"; return toast(`Review request not sent: ${msg || "unknown error"}`); }
+    toast(`Review request emailed to ${data.to}`);
+    await load(); openOrder(o.id);
+  });
+  $("#gift-form")?.addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    const links = (f.gift_post_links || "").split(/\s+/).map(x => x.trim()).filter(Boolean);
+    const bad = links.find(x => !/^https?:\/\/\S+\.\S+/i.test(x));
+    if (bad) return toast(`That doesn't look like a link: ${bad}`);
+    const cost = f.gift_cost.trim() === "" ? null : Math.round(parseFloat(f.gift_cost.replace(/[$,]/g, "")) * 100);
+    if (cost !== null && !(cost >= 0)) return toast("Your cost should be a dollar amount, e.g. 6.50");
+    const posted = f.gift_post_status === "posted";
+    const patch = { influencer_id: f.influencer_id || null, gift_post_status: f.gift_post_status, gift_post_links: links, gift_cost_cents: cost,
+      gift_posted_at: posted ? (f.gift_posted_at || new Date().toISOString().slice(0, 10)) : null };
+    const { error } = await sb.from("orders").update(patch).eq("id", o.id);
+    if (error) return toast(error.message);
+    toast("Influencer info saved"); await load(); openOrder(o.id);
+  });
   $("#send-reminder")?.addEventListener("click", async e => {
     const again = o.reminder_sent_at ? `\n\nA reminder was already sent ${fmtDate(o.reminder_sent_at)}.` : "";
     if (!confirm(`Email a payment reminder for MT-${o.order_number} to ${o.email}?${again}`)) return;
@@ -320,14 +358,174 @@ async function openOrder(id) {
   $("#panel").classList.add("open"); $("#overlay").classList.add("open"); $("#panel").setAttribute("aria-hidden", "false");
 }
 
+// Review status + button (Shipped orders only).
+function reviewHTML(o, review) {
+  const stars = n => "★".repeat(n) + "☆".repeat(5 - n);
+  return `<div><h3>Review</h3><div class="code-card">
+    ${o.review_email_at ? `<div style="font-size:.9rem">Review request sent ${fmtDate(o.review_email_at)}</div>` : ""}
+    ${review
+      ? `<div>Review received <span class="stars-sm" aria-label="${review.rating} out of 5 stars">${stars(review.rating)}</span>
+           <span class="badge ${review.active ? "shipped" : "paid"}">${review.active ? "Visible on the site" : "Waiting for approval"}</span></div>
+         <div class="row"><a class="btn btn-sm btn-ghost" href="reviews.html#review-${review.id}">Open in Reviews</a></div>`
+      : `<div class="muted" style="font-size:.9rem">${o.review_email_at ? "No review yet." : "Not sent yet."} The email comes from hello@minitwin.store with a link to a short review form (stars, a few words, optional photo).</div>
+         <div class="row"><button type="button" class="btn btn-sm btn-green" id="send-review" ${o.email ? "" : "disabled"}>${o.review_email_at ? "Send again" : "Send review request"}</button></div>
+         ${o.email ? "" : `<div class="muted" style="font-size:.85rem">No customer email on this order.</div>`}`}
+  </div></div>`;
+}
+
+// Influencer tracking for gifted orders: who, post status, links, date, cost.
+function giftHTML(o) {
+  const inf = influencers[o.influencer_id];
+  const opts = Object.values(influencers).sort((a, b) => a.name.localeCompare(b.name))
+    .map(i => `<option value="${i.id}" ${i.id === o.influencer_id ? "selected" : ""}>${esc(i.name)}${i.handle ? ` (${esc(handleOf(i))})` : ""}</option>`).join("");
+  const links = o.gift_post_links || [];
+  return `<div><h3>🎁 Gifted to influencer</h3><form class="code-card" id="gift-form">
+    <div class="gift-grid">
+      <label class="fld">Influencer<select name="influencer_id"><option value="">Not set</option>${opts}</select></label>
+      <label class="fld">Post status<select name="gift_post_status">${Object.entries(POST_LABEL).map(([k, v]) => `<option value="${k}" ${k === (o.gift_post_status || "waiting") ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+      <label class="fld">Posted on<input type="date" name="gift_posted_at" value="${esc(o.gift_posted_at || "")}"></label>
+      <label class="fld">Your cost ($)<input name="gift_cost" inputmode="decimal" placeholder="e.g. 6.50" value="${o.gift_cost_cents != null ? (o.gift_cost_cents / 100).toFixed(2) : ""}"></label>
+    </div>
+    <label class="fld">Post links (one per line)<textarea name="gift_post_links" rows="2" placeholder="https://instagram.com/p/...">${esc(links.join("\n"))}</textarea></label>
+    ${links.length ? `<div style="font-size:.88rem">${links.map((l, i) => `<a href="${esc(l)}" target="_blank" rel="noopener">Post ${i + 1} ↗</a>`).join(" · ")}</div>` : ""}
+    <div class="muted" style="font-size:.85rem">${inf ? `${inf.followers ? `${Number(inf.followers).toLocaleString()} followers · ` : ""}${inf.platform ? `${esc(inf.platform)} · ` : ""}` : ""}Retail value ${usd(o.subtotal_cents)} · not counted as revenue</div>
+    <div class="row"><button class="btn btn-sm btn-green">Save influencer info</button><a class="btn btn-sm btn-ghost" href="influencers.html">Influencers</a></div>
+  </form></div>`;
+}
+
+// ---- "+ Gifted order": a free order for an influencer (no Stripe, no receipt email) ----
+let catalog = null;
+async function loadCatalog() {
+  if (catalog) return catalog;
+  const [{ data: products, error: e1 }, { data: options, error: e2 }] = await Promise.all([
+    sb.from("products").select("id, name, price_cents, requires_photo, active, sort").order("sort"),
+    sb.from("product_options").select("kind, label, extra_cents, active, sort").order("sort"),
+  ]);
+  if (e1 || e2) throw new Error((e1 || e2).message);
+  const opt = k => options.filter(o => o.kind === k && o.active);
+  catalog = { products: products.filter(p => p.active), strings: opt("strings"), grip: opt("grip"), grip_brand: opt("grip_brand"), finish: opt("finish") };
+  if (!catalog.finish.some(f => f.label === "Standard")) catalog.finish.unshift({ label: "Standard", extra_cents: 0 });
+  return catalog;
+}
+const OTHER = "__other";
+const pickerHTML = (name, label, list, { optional = false } = {}) => `<label class="fld">${label}<select name="${name}">
+    ${optional ? `<option value="">Not set</option>` : ""}${list.map(o => `<option value="${esc(o.label)}">${esc(o.label)}${o.extra_cents ? ` (+${usd(o.extra_cents)})` : ""}</option>`).join("")}<option value="${OTHER}">Other (type it)</option></select>
+    <input name="${name}_other" maxlength="40" placeholder="Type ${label.toLowerCase()}" hidden></label>`;
+function giftItemHTML(c, n) {
+  return `<fieldset class="gift-item"><legend>Twin ${n}</legend><div class="gift-grid">
+    <label class="fld wide">Product<select name="product_id">${c.products.map(p => `<option value="${esc(p.id)}" data-photo="${p.requires_photo ? 1 : 0}">${esc(p.name)} · ${usd(p.price_cents)}</option>`).join("")}</select></label>
+    <label class="fld">Qty<input name="qty" type="number" min="1" max="20" value="1"></label>
+    ${pickerHTML("strings", "Strings", c.strings)}
+    ${pickerHTML("grip_brand", "Grip brand", c.grip_brand, { optional: true })}
+    ${pickerHTML("grip", "Grip", c.grip)}
+    <label class="fld">Finish<select name="finish">${c.finish.map(f => `<option value="${esc(f.label)}">${esc(f.label)}${f.extra_cents ? ` (+${usd(f.extra_cents)})` : ""}</option>`).join("")}</select></label>
+    <label class="fld wide">Racquet photo <span class="photo-need muted"></span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+  </div>${n > 1 ? `<button type="button" class="linkish gift-remove">Remove this twin</button>` : ""}</fieldset>`;
+}
+async function shrinkImage(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => null);
+  if (!bmp) throw new Error(`${file.name}: can't read this photo. Use JPG, PNG or WEBP.`);
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = Object.assign(document.createElement("canvas"), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+}
+async function openGiftForm(influencerId = "") {
+  let c;
+  try { c = await loadCatalog(); } catch (err) { return toast(`Couldn't load products: ${err.message}`); }
+  const infs = Object.values(influencers).filter(i => i.active !== false).sort((a, b) => a.name.localeCompare(b.name));
+  history.replaceState(null, "", location.pathname + location.search);
+  $("#p-title").textContent = "New gifted order";
+  $("#p-body").innerHTML = `<form class="form" id="gift-new" novalidate>
+    <p class="muted" style="margin:0">A free order for an influencer: no payment and no receipt email. It shows in To do with a 🎁 badge, isn't counted as revenue, and the shipping email and review request work like any order.</p>
+    ${infs.length ? `<label class="fld">Influencer<select name="influencer_id" required><option value="">Choose…</option>${infs.map(i => `<option value="${i.id}" ${i.id === influencerId ? "selected" : ""}>${esc(i.name)}${i.handle ? ` (${esc(handleOf(i))})` : ""}</option>`).join("")}</select></label>`
+      : `<p class="banner" style="margin:0">Add the influencer first on the <a href="influencers.html">Influencers</a> page.</p>`}
+    <h3>Ship to</h3>
+    <div class="gift-grid">
+      <label class="fld wide">Full name<input name="name" autocomplete="off" maxlength="100" required></label>
+      <label class="fld wide">Email<input name="email" type="email" maxlength="254" required placeholder="for shipping + review emails"></label>
+      <label class="fld wide">Phone (optional)<input name="phone" type="tel" maxlength="20"></label>
+      <label class="fld wide">Street address<input name="line1" maxlength="200" required></label>
+      <label class="fld wide">Apt, suite (optional)<input name="line2" maxlength="200"></label>
+      <label class="fld">City<input name="city" maxlength="100" required></label>
+      <label class="fld">State<input name="state" maxlength="2" placeholder="GA" style="text-transform:uppercase" required></label>
+      <label class="fld">ZIP<input name="postal_code" inputmode="numeric" maxlength="10" required></label>
+    </div>
+    <h3>Twins</h3>
+    <div id="gift-items">${giftItemHTML(c, 1)}</div>
+    <div><button type="button" class="btn btn-sm btn-ghost" id="gift-add-item">+ Add another twin</button></div>
+    <label class="fld">Notes (strings pattern, grommets, gift message…)<textarea name="notes" rows="3" maxlength="2000"></textarea></label>
+    <label class="fld">Your cost ($, optional)<input name="gift_cost" inputmode="decimal" placeholder="materials + postage, e.g. 9.50"></label>
+    <button class="btn btn-green" id="gift-create" ${infs.length ? "" : "disabled"}>Create gifted order</button>
+  </form>`;
+  const form = $("#gift-new"), items = $("#gift-items");
+  // Pre-fill name + email from the influencer (only into empty fields).
+  const prefill = () => { const i = influencers[form.elements.influencer_id?.value]; if (!i) return;
+    if (!form.elements.name.value) form.elements.name.value = i.name || "";
+    if (!form.elements.email.value && i.email) form.elements.email.value = i.email; };
+  form.elements.influencer_id?.addEventListener("change", prefill); prefill();
+  const syncItem = fs => {
+    fs.querySelectorAll("select").forEach(sel => { const other = fs.querySelector(`[name="${sel.name}_other"]`); if (other) other.hidden = sel.value !== OTHER; });
+    const need = fs.querySelector('[name="product_id"]').selectedOptions[0]?.dataset.photo === "1";
+    fs.querySelector(".photo-need").textContent = need ? "(needed for this product)" : "(optional)";
+  };
+  const renumber = () => [...items.children].forEach((fs, i) => fs.querySelector("legend").textContent = `Twin ${i + 1}`);
+  items.addEventListener("change", e => syncItem(e.target.closest(".gift-item")));
+  items.addEventListener("click", e => { if (e.target.classList.contains("gift-remove")) { e.target.closest(".gift-item").remove(); renumber(); } });
+  $$(".gift-item").forEach(syncItem);
+  $("#gift-add-item").addEventListener("click", () => {
+    items.insertAdjacentHTML("beforeend", giftItemHTML(c, items.children.length + 1)); syncItem(items.lastElementChild);
+  });
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const val = (fs, n) => { const v = fs.querySelector(`[name="${n}"]`).value; if (v !== OTHER) return v; const t = fs.querySelector(`[name="${n}_other"]`).value.trim(); return t ? `Other: ${t}` : ""; };
+    const lines = [...items.children].map(fs => ({ fs,
+      product_id: fs.querySelector('[name="product_id"]').value, qty: Number(fs.querySelector('[name="qty"]').value),
+      strings: val(fs, "strings"), grip_brand: val(fs, "grip_brand") || null, grip: val(fs, "grip"), finish: fs.querySelector('[name="finish"]').value,
+      file: fs.querySelector('[name="photo"]').files[0] || null, needsPhoto: fs.querySelector('[name="product_id"]').selectedOptions[0]?.dataset.photo === "1" }));
+    const f = Object.fromEntries(new FormData(form));
+    if (!f.influencer_id) return toast("Choose the influencer");
+    const missing = lines.findIndex(l => !l.strings || !l.grip);
+    if (missing >= 0) return toast(`Twin ${missing + 1}: pick or type the strings and grip`);
+    const noPhoto = lines.findIndex(l => l.needsPhoto && !l.file);
+    if (noPhoto >= 0 && !confirm(`Twin ${noPhoto + 1} usually needs a racquet photo. Create the order without it?`)) return;
+    const cost = (f.gift_cost || "").trim() === "" ? null : Math.round(parseFloat(f.gift_cost.replace(/[$,]/g, "")) * 100);
+    if (cost !== null && !(cost >= 0)) return toast("Your cost should be a dollar amount, e.g. 9.50");
+    const btn = $("#gift-create"); btn.disabled = true; btn.textContent = "Creating…";
+    const blobs = [];
+    try { for (const l of lines) blobs.push(l.file ? await shrinkImage(l.file) : null); }
+    catch (err) { btn.disabled = false; btn.textContent = "Create gifted order"; return toast(err.message); }
+    const { data, error } = await sb.functions.invoke("create-gift-order", { body: {
+      influencer_id: f.influencer_id, notes: f.notes, gift_cost_cents: cost,
+      customer: { name: f.name, email: f.email, phone: f.phone, line1: f.line1, line2: f.line2, city: f.city, state: f.state, postal_code: f.postal_code },
+      items: lines.map((l, i) => ({ product_id: l.product_id, qty: l.qty, strings: l.strings, grip_brand: l.grip_brand, grip: l.grip, finish: l.finish, photo: blobs[i] ? { type: "image/jpeg" } : undefined })),
+    } });
+    let msg = data?.error;
+    if (error && !msg) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }
+    if (msg || !data?.order_id) { btn.disabled = false; btn.textContent = "Create gifted order"; return toast(msg || "Couldn't create the order"); }
+    let failed = 0;
+    for (const u of data.uploads || []) {
+      btn.textContent = "Uploading photos…";
+      const { error: upErr } = await sb.storage.from("racquet-photos").uploadToSignedUrl(u.path, u.token, blobs[u.index], { contentType: "image/jpeg" });
+      if (upErr) failed++;
+    }
+    toast(`${data.order_number} created${failed ? `, but ${failed} photo${failed === 1 ? "" : "s"} didn't upload` : ""}`);
+    await load(); openOrder(data.order_id);
+  });
+  $("#panel").classList.add("open"); $("#overlay").classList.add("open"); $("#panel").setAttribute("aria-hidden", "false");
+}
+
 function closePanel() {
   $("#panel").classList.remove("open"); $("#overlay").classList.remove("open"); $("#panel").setAttribute("aria-hidden", "true");
   history.replaceState(null, "", location.pathname);
 }
 
 requireAdmin().then(async () => {
-  const { data: shops } = await sb.from("stores").select("id, name").order("name");
-  $("#store-filter").insertAdjacentHTML("beforeend", (shops || []).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join(""));
+  const { data: sources } = await sb.from("stores").select("id, name, kind, handle, platform, followers, email, active").order("name");
+  influencers = Object.fromEntries((sources || []).filter(s => s.kind === "influencer").map(s => [s.id, s]));
+  const group = (label, list) => list.length ? `<optgroup label="${label}">${list.map(s => `<option value="${s.id}">${esc(s.kind === "influencer" && s.handle ? `${s.name} (${handleOf(s)})` : s.name)}</option>`).join("")}</optgroup>` : "";
+  $("#store-filter").insertAdjacentHTML("beforeend", group("Shops", (sources || []).filter(s => s.kind !== "influencer")) + group("Influencer links", (sources || []).filter(s => s.kind === "influencer")));
+  $("#new-gift").addEventListener("click", () => openGiftForm());
   $("#store-filter").value = storeFilter;
   if ($("#store-filter").value !== storeFilter) storeFilter = "";
   if (storeFilter && storeFilter !== "none") { filter = "all"; }
@@ -356,13 +554,15 @@ requireAdmin().then(async () => {
   $("#export").addEventListener("click", () => downloadCSV(`minitwin-orders-${new Date().toISOString().slice(0, 10)}.csv`, [
     ["Order", "Status", "Placed", "Paid", "Shop", "Name", "Email", "Phone", "Address", "City", "State", "Postal", "Country", "Items", "Subtotal", "Code used", "Discount", "Shipping", "Total", "Thank-you code", "Tracking", "Notes"],
     ...visible().map(o => { const a = o.shipping_address || {}; return [
-      `MT-${o.order_number}`, STATUS_LABEL[o.status], o.created_at, o.paid_at, o.store?.name || "", o.customer_name, o.email, o.phone,
+      `MT-${o.order_number}`, STATUS_LABEL[o.status] + (o.is_gift ? " (gifted)" : ""), o.created_at, o.paid_at, o.is_gift ? `Gift: ${handleOf(influencers[o.influencer_id]) || "influencer"}` : o.store?.name || "", o.customer_name, o.email, o.phone,
       [a.line1, a.line2].filter(Boolean).join(", "), a.city, a.state, a.postal_code, a.country,
       o.order_items.map(i => `${i.qty}x ${i.product_name} (strings ${showOpt(i.strings)} / grip ${i.grip_brand ? `${showOpt(i.grip_brand)} ` : ""}${showOpt(i.grip)}${i.finish && i.finish !== "Standard" ? ` / ${i.finish}` : ""})`).join("; "),
       (o.subtotal_cents / 100).toFixed(2), o.discount_code || "", (o.discount_cents / 100).toFixed(2), (o.shipping_cents / 100).toFixed(2), (o.total_cents / 100).toFixed(2),
       one(o.thanks)?.code || "", o.tracking_number, o.notes]; }),
   ]));
-  load().then(() => location.hash.length > 1 && openOrder(location.hash.slice(1)));
+  const giftFor = new URLSearchParams(location.search).get("gift");
+  if (giftFor !== null) { filter = "gifted"; $$("#status-filter .chip").forEach(c => c.setAttribute("aria-pressed", c.dataset.f === filter)); }
+  load().then(() => giftFor !== null ? openGiftForm(giftFor) : location.hash.length > 1 && openOrder(location.hash.slice(1)));
 });
 </script>
 </body>

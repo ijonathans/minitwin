@@ -271,3 +271,24 @@ body.has-savebar main { padding-bottom: 7rem; }
 .ship-x { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(24,62,44,.85); color: var(--chalk); font-size: 1rem; line-height: 1; cursor: pointer; }
 .ship-new { position: absolute; left: 4px; bottom: 4px; font: 600 .7rem var(--sans); background: var(--ball); color: var(--green); border-radius: 999px; padding: .05rem .45rem; }
 .ship-add { justify-self: start; cursor: pointer; }
+
+/* Reviews + gifted (influencer) orders */
+.src-badge.gift { background: #fde9c8; color: #7a4100; }
+.gift-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem .75rem; align-items: start; }
+.gift-grid .fld input[hidden] { display: none; }
+.gift-grid .wide { grid-column: 1 / -1; }
+.gift-grid .fld input, .gift-grid .fld select { width: 100%; min-width: 0; }
+.code-card textarea, .gift-new textarea { background: #fff; }
+.gift-item { border: 1px solid var(--chalk-2); border-radius: 12px; padding: .8rem 1rem 1rem; margin: 0 0 .75rem; background: #fbf8f1; }
+.gift-item legend { font: 700 .8rem var(--sans); text-transform: uppercase; letter-spacing: .08em; padding: 0 .35rem; }
+.gift-item .fld input[type=file] { padding: .35rem; }
+.gift-item .linkish { margin-top: .5rem; font-size: .85rem; }
+.stars-sm { color: #E8B023; letter-spacing: .05em; margin: 0 .3rem; }
+.badge.pending-review { background: #fde9c8; color: #7a4100; }
+.post-status.waiting { background: #eee; color: #666; }
+.post-status.posted { background: var(--green); color: var(--chalk); }
+.post-status.no_post { background: #f3c9c0; color: #8a2b17; }
+.gift-list { display: grid; gap: .35rem; margin-top: .4rem; font-size: .88rem; }
+.gift-list a { font-weight: 600; }
+@media (max-width: 520px) { .gift-grid { grid-template-columns: 1fr; } }
+.post-admin.flash { box-shadow: 0 0 0 3px var(--ball); }

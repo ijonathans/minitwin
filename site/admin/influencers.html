@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Influencers · MINI TWIN Admin</title>
+<link rel="icon" href="../img/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/styles.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin" hidden>
+<header class="admin-bar"><div class="container">
+  <a class="brand" href="index.html">MINI TWIN · Admin</a>
+  <nav><a href="index.html">Orders</a><a href="products.html">Products</a><a href="stores.html">Stores</a><a href="influencers.html" aria-current="page">Influencers</a><a href="discounts.html">Discounts</a><a href="reviews.html">Reviews</a><a href="analytics.html">Analytics</a><a href="../index.html" target="_blank">View store ↗</a>
+    <span class="muted" id="who" style="font-size:.85rem"></span><button id="signout">Sign out</button></nav>
+</div></header>
+
+<main><div class="container">
+  <h1>Influencers</h1>
+  <p class="muted" style="margin-bottom:1rem">Each influencer gets a personal link and QR code, the same way partner shops do. Anyone who opens it is linked to them for 30 days, so their paid orders show up here. Free twins you send them are tracked as <strong>gifted orders</strong> (no payment, not counted as revenue).</p>
+
+  <div class="stats">
+    <div class="stat"><b id="t-active">–</b><span>Active influencers</span></div>
+    <div class="stat"><b id="t-gifts">–</b><span>Twins gifted</span></div>
+    <div class="stat"><b id="t-posts">–</b><span>Gifts posted about</span></div>
+    <div class="stat"><b id="t-orders">–</b><span>Orders via their links</span></div>
+    <div class="stat"><b id="t-rev">–</b><span>Revenue via their links</span></div>
+  </div>
+
+  <div class="store-list" id="s-rows"><p class="muted">Loading…</p></div>
+
+  <h2 id="form-title">Add an influencer</h2>
+  <form class="form card-box" id="inf-form" novalidate>
+    <div class="form-2">
+      <label>Name<input name="name" required maxlength="100" placeholder="e.g. Maya Chen"></label>
+      <label>Handle<input name="handle" maxlength="60" placeholder="e.g. @mayahitsit"></label>
+    </div>
+    <div class="form-2">
+      <label>Platform<select name="platform"><option>Instagram</option><option>TikTok</option><option>YouTube</option><option>Other</option></select></label>
+      <label>Followers<input name="followers" type="number" min="0" inputmode="numeric" placeholder="e.g. 12400"></label>
+      <label>Email<input name="email" type="email" maxlength="200"></label>
+    </div>
+    <label>Link name (in their link, can't change later)<input name="slug" required maxlength="40" placeholder="e.g. mayahitsit" pattern="[a-z0-9][a-z0-9-]{1,39}"></label>
+    <p class="notice" id="slug-preview"></p>
+    <label>Notes (only you see these)<textarea name="notes" rows="2" maxlength="2000" placeholder="e.g. Plays 4.0 league, posts match vlogs on Sundays"></textarea></label>
+    <div class="toolbar" style="margin:0"><button class="btn btn-green" id="form-submit">Add influencer and create link</button>
+      <button type="button" class="btn btn-ghost" id="form-cancel" hidden>Cancel editing</button></div>
+  </form>
+</div></main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
+<script src="../js/supabase-client.js"></script>
+<script src="admin.js"></script>
+<script>
+const PAID = ["paid", "printing", "shipped"];
+const POST_LABEL = { waiting: "Waiting for post", posted: "Posted", no_post: "No post" };
+let people = [], stats = {}, gifts = {}, editing = null;
+const slugify = s => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/^@/, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+const handleOf = p => p.handle ? `@${p.handle.replace(/^@/, "")}` : "";
+
+async function load() {
+  const [s, o, g] = await Promise.all([
+    sb.from("stores").select("*").eq("kind", "influencer").order("created_at", { ascending: false }),
+    sb.from("orders").select("store_id, total_cents, paid_at, created_at, order_items(qty)").not("store_id", "is", null).eq("is_gift", false).in("status", PAID),
+    sb.from("orders").select("id, order_number, status, created_at, shipped_at, influencer_id, gift_post_status, gift_post_links, gift_posted_at, gift_cost_cents, subtotal_cents, order_items(qty, product_name)")
+      .eq("is_gift", true).order("created_at", { ascending: false }),
+  ]);
+  if (s.error) return toast(s.error.message);
+  people = s.data; stats = {}; gifts = {};
+  const ids = new Set(people.map(p => p.id));
+  for (const r of (o.data || []).filter(r => ids.has(r.store_id))) {
+    const t = stats[r.store_id] ||= { orders: 0, twins: 0, revenue: 0, last: null };
+    t.orders++; t.twins += r.order_items.reduce((n, i) => n + i.qty, 0); t.revenue += r.total_cents;
+    const d = r.paid_at || r.created_at; if (!t.last || d > t.last) t.last = d;
+  }
+  for (const r of (g.data || []).filter(r => r.status !== "cancelled")) (gifts[r.influencer_id] ||= []).push(r);
+  const all = Object.values(stats), giftList = Object.values(gifts).flat().filter(r => ids.has(r.influencer_id));
+  $("#t-active").textContent = people.filter(x => x.active).length;
+  $("#t-gifts").textContent = giftList.reduce((n, r) => n + r.order_items.reduce((m, i) => m + i.qty, 0), 0);
+  $("#t-posts").textContent = `${giftList.filter(r => r.gift_post_status === "posted").length} of ${giftList.length}`;
+  $("#t-orders").textContent = all.reduce((n, t) => n + t.orders, 0);
+  $("#t-rev").textContent = usd(all.reduce((n, t) => n + t.revenue, 0));
+  draw();
+}
+
+function giftRows(list) {
+  if (!list.length) return `<p class="muted" style="font-size:.88rem;margin:0">No gifted twins yet.</p>`;
+  const cost = list.reduce((n, r) => n + (r.gift_cost_cents || 0), 0);
+  return `<div class="gift-list">${list.map(r => `<div>
+      <a href="index.html#${r.id}">MT-${r.order_number}</a>
+      <span class="muted">· ${esc(r.order_items.map(i => `${i.qty > 1 ? `${i.qty}× ` : ""}${i.product_name}`).join(", "))} · ${STATUS_LABEL[r.status]}${r.shipped_at ? ` ${fmtDate(r.shipped_at)}` : ""}</span>
+      <span class="badge post-status ${r.gift_post_status || "waiting"}">${POST_LABEL[r.gift_post_status || "waiting"]}${r.gift_post_status === "posted" && r.gift_posted_at ? ` ${new Date(r.gift_posted_at + "T12:00").toLocaleDateString()}` : ""}</span>
+      ${(r.gift_post_links || []).map((l, i) => `<a href="${esc(l)}" target="_blank" rel="noopener">Post${r.gift_post_links.length > 1 ? ` ${i + 1}` : ""} ↗</a>`).join(" ")}
+    </div>`).join("")}
+    ${cost ? `<div class="muted">Your cost so far: ${usd(cost)}</div>` : ""}</div>`;
+}
+
+function draw() {
+  if (!people.length) { $("#s-rows").innerHTML = `<p class="card-box muted">No influencers yet. Add the first one below to get their link and QR code.</p>`; return; }
+  $("#s-rows").innerHTML = people.map(p => {
+    const t = stats[p.id] || { orders: 0, twins: 0, revenue: 0, last: null }, link = storeLink(p.slug);
+    const meta = [handleOf(p), p.platform, p.followers != null ? `${Number(p.followers).toLocaleString()} followers` : "", p.email].filter(Boolean).map(esc).join(" · ");
+    return `<article class="store${p.active ? "" : " paused"}" data-id="${p.id}">
+      <div class="store-qr">${typeof qrcode === "function" ? qrSVG(link) : ""}</div>
+      <div class="store-main">
+        <div class="store-head"><h3>${esc(p.name)}</h3><span class="badge ${p.active ? "paid" : "cancelled"}">${p.active ? "Active" : "Paused"}</span></div>
+        <p class="muted store-contact">${meta || "No details yet"}</p>
+        <div class="store-link"><code>${esc(link)}</code><button type="button" class="btn btn-sm btn-ghost" data-act="copy">Copy link</button></div>
+        <dl class="store-stats">
+          <div><dt>Orders</dt><dd>${t.orders}</dd></div><div><dt>Twins</dt><dd>${t.twins}</dd></div>
+          <div><dt>Revenue</dt><dd>${usd(t.revenue)}</dd></div><div><dt>Last order</dt><dd>${t.last ? new Date(t.last).toLocaleDateString() : "—"}</dd></div>
+        </dl>
+        <div><strong style="font-size:.8rem;text-transform:uppercase;letter-spacing:.08em">🎁 Gifted twins</strong>${giftRows(gifts[p.id] || [])}</div>
+        ${p.notes ? `<p class="store-notes">${esc(p.notes)}</p>` : ""}
+        <div class="store-actions">
+          <a class="btn btn-sm btn-green" href="index.html?gift=${p.id}">+ Gifted order</a>
+          <button type="button" class="btn btn-sm btn-ghost" data-act="png">Download QR (PNG)</button>
+          <a class="btn btn-sm btn-ghost" href="index.html?store=${p.id}">View link orders</a>
+          <button type="button" class="btn btn-sm btn-ghost" data-act="csv">Export CSV</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-act="edit">Edit</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-act="toggle">${p.active ? "Pause" : "Resume"}</button>
+          <button type="button" class="btn btn-sm btn-ghost danger" data-act="delete">Delete</button>
+        </div>
+      </div>
+    </article>`;
+  }).join("");
+}
+
+async function exportCSV(p) {
+  const { data, error } = await sb.from("orders").select("order_number, status, is_gift, created_at, paid_at, shipped_at, customer_name, email, subtotal_cents, total_cents, gift_post_status, gift_posted_at, gift_post_links, gift_cost_cents, order_items(qty, product_name)")
+    .or(`store_id.eq.${p.id},influencer_id.eq.${p.id}`).order("created_at", { ascending: false });
+  if (error) return toast(error.message);
+  downloadCSV(`minitwin-${p.slug}-orders-${new Date().toISOString().slice(0, 10)}.csv`, [
+    ["Order", "Type", "Status", "Placed", "Paid", "Shipped", "Customer", "Email", "Twins", "Items", "Retail value", "Total paid", "Post status", "Posted on", "Post links", "Your cost"],
+    ...data.map(o => [`MT-${o.order_number}`, o.is_gift ? "Gifted" : "Via link", STATUS_LABEL[o.status], o.created_at, o.paid_at, o.shipped_at, o.customer_name, o.email,
+      o.order_items.reduce((n, i) => n + i.qty, 0), o.order_items.map(i => `${i.qty}x ${i.product_name}`).join("; "),
+      (o.subtotal_cents / 100).toFixed(2), (o.total_cents / 100).toFixed(2),
+      o.is_gift ? POST_LABEL[o.gift_post_status || "waiting"] : "", o.gift_posted_at || "", (o.gift_post_links || []).join(" "),
+      o.gift_cost_cents != null ? (o.gift_cost_cents / 100).toFixed(2) : ""]),
+  ]);
+}
+
+const FIELDS = ["name", "slug", "handle", "platform", "followers", "email", "notes"];
+function startEdit(p) {
+  editing = p; const f = $("#inf-form");
+  for (const k of FIELDS) f.elements[k].value = p[k] ?? "";
+  if (!p.platform) f.elements.platform.value = "Instagram";
+  f.elements.slug.readOnly = true;
+  $("#form-title").textContent = `Edit ${p.name}`; $("#form-submit").textContent = "Save influencer"; $("#form-cancel").hidden = false;
+  slugPreview(); f.scrollIntoView({ behavior: "smooth" }); f.elements.name.focus();
+}
+function stopEdit() {
+  editing = null; const f = $("#inf-form"); f.reset(); f.elements.slug.readOnly = false; delete f.elements.slug.dataset.touched;
+  $("#form-title").textContent = "Add an influencer"; $("#form-submit").textContent = "Add influencer and create link"; $("#form-cancel").hidden = true; slugPreview();
+}
+function slugPreview() {
+  const v = $("#inf-form").elements.slug.value;
+  $("#slug-preview").textContent = v ? `Their link: ${storeLink(v)}` : "";
+}
+
+requireAdmin().then(() => {
+  const f = $("#inf-form");
+  const autoSlug = () => { if (!editing && !f.elements.slug.dataset.touched) { f.elements.slug.value = slugify(f.elements.handle.value || f.elements.name.value); slugPreview(); } };
+  f.elements.name.addEventListener("input", autoSlug);
+  f.elements.handle.addEventListener("input", autoSlug);
+  f.elements.slug.addEventListener("input", () => { f.elements.slug.dataset.touched = "1"; f.elements.slug.value = f.elements.slug.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"); slugPreview(); });
+  $("#form-cancel").addEventListener("click", stopEdit);
+
+  f.addEventListener("submit", async e => {
+    e.preventDefault();
+    const v = Object.fromEntries([...new FormData(f)].map(([k, x]) => [k, String(x).trim() || null]));
+    if (!v.name) return toast("Enter their name"), f.elements.name.focus();
+    if (!editing && !/^[a-z0-9][a-z0-9-]{1,39}$/.test(v.slug || "")) return toast("Link name: 2–40 lowercase letters, numbers or dashes"), f.elements.slug.focus();
+    const followers = v.followers == null ? null : Math.round(Number(v.followers));
+    if (followers !== null && !(followers >= 0)) return toast("Followers should be a number"), f.elements.followers.focus();
+    const row = { name: v.name, handle: v.handle ? v.handle.replace(/^@+/, "") : null, platform: v.platform, followers, email: v.email, notes: v.notes };
+    const { error } = editing
+      ? await sb.from("stores").update(row).eq("id", editing.id)
+      : await sb.from("stores").insert({ ...row, slug: v.slug, kind: "influencer" });
+    if (error) return toast(error.code === "23505" ? "That link name is taken. Try another." : error.message);
+    toast(editing ? "Influencer saved" : "Influencer added. Their link and QR code are ready.");
+    stopEdit(); load();
+  });
+
+  $("#s-rows").addEventListener("click", async e => {
+    const btn = e.target.closest("[data-act]"); if (!btn) return;
+    const p = people.find(x => x.id === btn.closest(".store").dataset.id); if (!p) return;
+    const act = btn.dataset.act;
+    if (act === "copy") copyText(storeLink(p.slug), "Link copied");
+    if (act === "png") qrPNG(storeLink(p.slug), `minitwin-qr-${p.slug}.png`);
+    if (act === "csv") exportCSV(p);
+    if (act === "edit") startEdit(p);
+    if (act === "toggle") {
+      const { error } = await sb.from("stores").update({ active: !p.active }).eq("id", p.id);
+      if (error) return toast(error.message);
+      toast(p.active ? "Paused: new orders from this link won't be linked to them" : "Resumed"); load();
+    }
+    if (act === "delete") {
+      const n = stats[p.id]?.orders || 0, g = (gifts[p.id] || []).length;
+      if (!confirm(`Delete ${p.name}?${n || g ? `\n\nTheir ${n} link order(s) and ${g} gifted order(s) stay in Orders but will no longer show who they're from. To keep the history, use Pause instead.` : ""}\n\nTheir link will stop linking orders to them.`)) return;
+      const { error } = await sb.from("stores").delete().eq("id", p.id);
+      if (error) return toast(error.message);
+      if (g) await sb.from("orders").update({ influencer_id: null }).eq("influencer_id", p.id);
+      toast("Influencer deleted"); load();
+    }
+  });
+  load();
+});
+</script>
+</body>
+</html>

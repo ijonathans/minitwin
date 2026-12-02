@@ -13,7 +13,7 @@
 <body class="admin" hidden>
 <header class="admin-bar"><div class="container">
   <a class="brand" href="index.html">MINI TWIN · Admin</a>
-  <nav><a href="index.html">Orders</a><a href="products.html">Products</a><a href="stores.html">Stores</a><a href="discounts.html">Discounts</a><a href="reviews.html" aria-current="page">Reviews</a><a href="analytics.html">Analytics</a><a href="../oncourt.html" target="_blank">View On court page ↗</a>
+  <nav><a href="index.html">Orders</a><a href="products.html">Products</a><a href="stores.html">Stores</a><a href="influencers.html">Influencers</a><a href="discounts.html">Discounts</a><a href="reviews.html" aria-current="page">Reviews</a><a href="analytics.html">Analytics</a><a href="../oncourt.html" target="_blank">View On court page ↗</a>
     <span class="muted" id="who" style="font-size:.85rem"></span><button id="signout">Sign out</button></nav>
 </div></header>
 
@@ -72,17 +72,23 @@ async function uploadPhoto(file) {
 const pathOf = url => { const m = (url || "").split(`/object/public/${BUCKET}/`)[1]; return m ? decodeURIComponent(m.split("?")[0]) : null; };
 
 async function load() {
-  const { data, error } = await sb.from("community_posts").select("*").order("sort").order("created_at", { ascending: false });
+  const { data, error } = await sb.from("community_posts").select("*, order:orders(id, order_number)").order("sort").order("created_at", { ascending: false });
   if (error) return toast(error.message);
-  posts = data; draw(); markDirty();
+  // Reviews customers sent from the review email (hidden until approved) go first.
+  const waiting = p => p.order_id && !p.active;
+  posts = [...data.filter(waiting).sort((a, b) => b.created_at.localeCompare(a.created_at)), ...data.filter(p => !waiting(p))];
+  draw(); markDirty();
+  const target = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+  if (target) { target.scrollIntoView({ block: "center" }); target.classList.add("flash"); }
 }
 
 function draw() {
   $("#rows").innerHTML = posts.length ? posts.map(p => `
-    <article class="post-admin${p.active ? "" : " hidden-post"}" data-id="${p.id}">
+    <article class="post-admin${p.active ? "" : " hidden-post"}" data-id="${p.id}" id="review-${p.id}">
       <div class="pa-photo">${p.image_url ? `<img src="${esc(p.image_url)}" alt="">` : `<div class="pa-nophoto">No photo</div>`}
         <label class="btn btn-sm btn-ghost pa-replace">${p.image_url ? "Replace photo" : "Add photo"}<input type="file" accept="image/jpeg,image/png,image/webp" hidden data-act="photo"></label></div>
       <div class="pa-fields">
+        ${p.order_id ? `<div class="pa-from" style="grid-column:1/-1;font-size:.88rem">${p.active ? "" : `<span class="badge pending-review">New, waiting for approval</span> `}Sent by the customer from order ${p.order ? `<a href="index.html#${p.order.id}">MT-${p.order.order_number}</a>` : "(deleted order)"} · ${fmtDate(p.created_at)}${p.active ? "" : " · tick Visible and save to show it on the site"}</div>` : ""}
         <label class="fld">Type<select name="kind"><option value="instagram" ${p.kind === "instagram" ? "selected" : ""}>Instagram</option><option value="review" ${p.kind === "review" ? "selected" : ""}>Review</option></select></label>
         <label class="fld">Name or @handle<input name="author" maxlength="80" value="${esc(p.author || "")}"></label>
         <label class="fld">Stars<select name="rating"><option value="">None</option>${[5, 4, 3, 2, 1].map(n => `<option ${p.rating === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>

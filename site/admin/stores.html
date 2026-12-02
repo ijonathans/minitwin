@@ -13,13 +13,13 @@
 <body class="admin" hidden>
 <header class="admin-bar"><div class="container">
   <a class="brand" href="index.html">MINI TWIN · Admin</a>
-  <nav><a href="index.html">Orders</a><a href="products.html">Products</a><a href="stores.html" aria-current="page">Stores</a><a href="discounts.html">Discounts</a><a href="reviews.html">Reviews</a><a href="analytics.html">Analytics</a><a href="../index.html" target="_blank">View store ↗</a>
+  <nav><a href="index.html">Orders</a><a href="products.html">Products</a><a href="stores.html" aria-current="page">Stores</a><a href="influencers.html">Influencers</a><a href="discounts.html">Discounts</a><a href="reviews.html">Reviews</a><a href="analytics.html">Analytics</a><a href="../index.html" target="_blank">View store ↗</a>
     <span class="muted" id="who" style="font-size:.85rem"></span><button id="signout">Sign out</button></nav>
 </div></header>
 
 <main><div class="container">
   <h1>Stores</h1>
-  <p class="muted" style="margin-bottom:1rem">Add a partner shop to get its own QR code. Anyone who scans it is linked to that shop for 30 days, so their online orders show up here and in <a href="index.html">Orders</a>. Counts include paid, printing and shipped orders.</p>
+  <p class="muted" style="margin-bottom:1rem">Influencer links live on the <a href="influencers.html">Influencers</a> page. Add a partner shop to get its own QR code. Anyone who scans it is linked to that shop for 30 days, so their online orders show up here and in <a href="index.html">Orders</a>. Counts include paid, printing and shipped orders.</p>
 
   <div class="stats">
     <div class="stat"><b id="t-stores">–</b><span>Active shops</span></div>
@@ -60,12 +60,13 @@ const slugify = s => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").r
 
 async function load() {
   const [s, o] = await Promise.all([
-    sb.from("stores").select("*").order("created_at", { ascending: false }),
-    sb.from("orders").select("store_id, total_cents, paid_at, created_at, order_items(qty)").not("store_id", "is", null).in("status", PAID),
+    sb.from("stores").select("*").eq("kind", "shop").order("created_at", { ascending: false }),
+    sb.from("orders").select("store_id, total_cents, paid_at, created_at, order_items(qty)").not("store_id", "is", null).eq("is_gift", false).in("status", PAID),
   ]);
   if (s.error) return toast(s.error.message);
   stores = s.data; stats = {};
-  for (const r of o.data || []) {
+  const shopIds = new Set(stores.map(x => x.id));
+  for (const r of (o.data || []).filter(r => shopIds.has(r.store_id))) {
     const t = stats[r.store_id] ||= { orders: 0, twins: 0, revenue: 0, last: null };
     t.orders++; t.twins += r.order_items.reduce((n, i) => n + i.qty, 0); t.revenue += r.total_cents;
     const d = r.paid_at || r.created_at; if (!t.last || d > t.last) t.last = d;
@@ -149,7 +150,7 @@ requireAdmin().then(() => {
     const row = { name: v.name, contact_name: v.contact_name, email: v.email, phone: v.phone, address: v.address, notes: v.notes };
     const { error } = editing
       ? await sb.from("stores").update(row).eq("id", editing.id)
-      : await sb.from("stores").insert({ ...row, slug: v.slug });
+      : await sb.from("stores").insert({ ...row, slug: v.slug, kind: "shop" });
     if (error) return toast(error.code === "23505" ? "That link name is taken. Try another." : error.message);
     toast(editing ? "Shop saved" : "Shop added. Its QR code is ready.");
     stopEdit(); load();
