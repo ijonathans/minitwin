@@ -69,6 +69,7 @@ const codeState = c => !c ? null : c.used_at ? "used" : c.expires_at && new Date
 async function load() {
   let q = sb.from("orders").select(ORDER_SELECT).in("status", FILTERS[filter]);
   if (storeFilter === "none") q = q.is("store_id", null);
+  else if (storeFilter && influencers[storeFilter]) q = q.or(`affiliate_id.eq.${storeFilter},influencer_id.eq.${storeFilter}`);
   else if (storeFilter) q = q.eq("store_id", storeFilter);
   if (codeFilter) q = q.eq("discount_code", codeFilter);
   if (filter === "gifted") q = q.eq("is_gift", true);
@@ -101,7 +102,7 @@ function draw() {
   const list = visible();
   $("#rows").innerHTML = list.length ? list.map(o => `
     <tr class="clickable" data-id="${o.id}" tabindex="0">
-      <td data-label="Order"><strong>MT-${o.order_number}</strong>${o.order_items.some(i => i.photo_path) ? ' <span class="muted" style="font-size:.8rem">· photo</span>' : ""}${o.is_gift ? `<span class="src-badge gift" title="Free order for an influencer">🎁 Gifted${influencers[o.influencer_id] ? ` · ${esc(handleOf(influencers[o.influencer_id]))}` : ""}</span>` : ""}${o.store ? `<span class="src-badge" title="${o.store.kind === "influencer" ? "Ordered through this influencer's link" : "Ordered through this shop's QR code"}">${esc(o.store.kind === "influencer" ? handleOf(o.store) || o.store.name : o.store.name)}</span>` : ""}${o.discount_code ? `<span class="src-badge" title="Used a thank-you code">−${usd(o.discount_cents)}</span>` : ""}</td>
+      <td data-label="Order"><strong>MT-${o.order_number}</strong>${o.order_items.some(i => i.photo_path) ? ' <span class="muted" style="font-size:.8rem">· photo</span>' : ""}${o.is_gift ? `<span class="src-badge gift" title="Free order for an influencer">🎁 Gifted${influencers[o.influencer_id] ? ` · ${esc(handleOf(influencers[o.influencer_id]))}` : ""}</span>` : ""}${o.affiliate_id ? `<span class="src-badge" title="Used this influencer's code">${esc(handleOf(influencers[o.affiliate_id]) || "Influencer code")}</span>` : ""}${o.store ? `<span class="src-badge" title="${o.store.kind === "influencer" ? "Ordered through this influencer's link" : "Ordered through this shop's QR code"}">${esc(o.store.kind === "influencer" ? handleOf(o.store) || o.store.name : o.store.name)}</span>` : ""}${o.discount_code ? `<span class="src-badge" title="Used a thank-you code">−${usd(o.discount_cents)}</span>` : ""}</td>
       <td data-label="Date">${fmtDate(o.paid_at || o.created_at)}</td>
       <td data-label="Customer">${esc(o.customer_name || "—")}<br><span class="muted" style="font-size:.8rem">${esc(o.email || "")}</span></td>
       <td data-label="Items">${o.order_items.reduce((n, i) => n + i.qty, 0)}</td>
@@ -160,13 +161,14 @@ async function openOrder(id) {
           : `<div class="meta">Photo not uploaded</div>`) : ""}
       </div><div>${usd(i.unit_price_cents * i.qty)}</div></div>`).join("")}
       ${o.is_gift ? `<div class="item-row"><div>Gifted (no charge) <span class="muted" style="font-size:.85rem">· retail value ${usd(o.subtotal_cents)}</span></div><div>−${usd(o.discount_cents)}</div></div>` : ""}
-      ${o.discount_cents && !o.is_gift ? `<div class="item-row"><div>Discount: code ${esc(o.discount_code)} <span class="muted" style="font-size:.85rem">(${codeFrom.data?.kind === "promo" ? `promo code · <a href="discounts.html">Discounts</a>` : `from ${orderLink(fromOrder)}`})</span></div><div>−${usd(o.discount_cents)}</div></div>` : ""}
+      ${o.discount_cents && !o.is_gift ? `<div class="item-row"><div>Discount: code ${esc(o.discount_code)} <span class="muted" style="font-size:.85rem">(${codeFrom.data?.kind === "promo" ? `promo code · <a href="discounts.html">Discounts</a>` : codeFrom.data?.kind === "affiliate" ? `influencer code · <a href="influencers.html">Influencers</a>` : `from ${orderLink(fromOrder)}`})</span></div><div>−${usd(o.discount_cents)}</div></div>` : ""}
       <div class="item-row"><div>Shipping</div><div>${o.shipping_cents ? usd(o.shipping_cents) : "Free"}</div></div>
       <div class="item-row"><div><strong>Total</strong></div><div><strong>${usd(o.total_cents)}</strong></div></div>
       <div style="margin-top:.5rem">${stripeLink(o)}</div></div>
     ${o.store ? `<div><h3>Source</h3><p>${o.store.kind === "influencer"
       ? `Ordered through <strong>${esc(o.store.name)}</strong>'s link · <a href="influencers.html">Influencers</a>`
       : `Ordered through <strong>${esc(o.store.name)}</strong>'s QR code · <a href="stores.html">Stores</a>`}</p></div>` : ""}
+    ${o.affiliate_id ? `<div><h3>Influencer code</h3><p>Used <strong>${esc(influencers[o.affiliate_id]?.name || "an influencer")}</strong>'s code <strong>${esc(o.discount_code || "")}</strong>${o.commission_cents != null ? ` · commission ${usd(o.commission_cents)}${PAID.includes(o.status) ? "" : " (only owed once paid)"}` : ""} · <a href="influencers.html">Influencers</a></p></div>` : ""}
     ${o.is_gift ? giftHTML(o) : ""}
     ${o.status === "shipped" ? reviewHTML(o, review) : ""}
     ${codeHTML}
@@ -524,7 +526,7 @@ requireAdmin().then(async () => {
   const { data: sources } = await sb.from("stores").select("id, name, kind, handle, platform, followers, email, active").order("name");
   influencers = Object.fromEntries((sources || []).filter(s => s.kind === "influencer").map(s => [s.id, s]));
   const group = (label, list) => list.length ? `<optgroup label="${label}">${list.map(s => `<option value="${s.id}">${esc(s.kind === "influencer" && s.handle ? `${s.name} (${handleOf(s)})` : s.name)}</option>`).join("")}</optgroup>` : "";
-  $("#store-filter").insertAdjacentHTML("beforeend", group("Shops", (sources || []).filter(s => s.kind !== "influencer")) + group("Influencer links", (sources || []).filter(s => s.kind === "influencer")));
+  $("#store-filter").insertAdjacentHTML("beforeend", group("Shops", (sources || []).filter(s => s.kind !== "influencer")) + group("Influencers", (sources || []).filter(s => s.kind === "influencer")));
   $("#new-gift").addEventListener("click", () => openGiftForm());
   $("#store-filter").value = storeFilter;
   if ($("#store-filter").value !== storeFilter) storeFilter = "";
@@ -552,12 +554,12 @@ requireAdmin().then(async () => {
   $("#overlay").addEventListener("click", closePanel);
   document.addEventListener("keydown", e => e.key === "Escape" && closePanel());
   $("#export").addEventListener("click", () => downloadCSV(`minitwin-orders-${new Date().toISOString().slice(0, 10)}.csv`, [
-    ["Order", "Status", "Placed", "Paid", "Shop", "Name", "Email", "Phone", "Address", "City", "State", "Postal", "Country", "Items", "Subtotal", "Code used", "Discount", "Shipping", "Total", "Thank-you code", "Tracking", "Notes"],
+    ["Order", "Status", "Placed", "Paid", "Shop", "Name", "Email", "Phone", "Address", "City", "State", "Postal", "Country", "Items", "Subtotal", "Code used", "Discount", "Shipping", "Total", "Commission", "Thank-you code", "Tracking", "Notes"],
     ...visible().map(o => { const a = o.shipping_address || {}; return [
-      `MT-${o.order_number}`, STATUS_LABEL[o.status] + (o.is_gift ? " (gifted)" : ""), o.created_at, o.paid_at, o.is_gift ? `Gift: ${handleOf(influencers[o.influencer_id]) || "influencer"}` : o.store?.name || "", o.customer_name, o.email, o.phone,
+      `MT-${o.order_number}`, STATUS_LABEL[o.status] + (o.is_gift ? " (gifted)" : ""), o.created_at, o.paid_at, o.is_gift ? `Gift: ${handleOf(influencers[o.influencer_id]) || "influencer"}` : o.affiliate_id ? `Code: ${handleOf(influencers[o.affiliate_id]) || "influencer"}` : o.store?.name || "", o.customer_name, o.email, o.phone,
       [a.line1, a.line2].filter(Boolean).join(", "), a.city, a.state, a.postal_code, a.country,
       o.order_items.map(i => `${i.qty}x ${i.product_name} (strings ${showOpt(i.strings)} / grip ${i.grip_brand ? `${showOpt(i.grip_brand)} ` : ""}${showOpt(i.grip)}${i.finish && i.finish !== "Standard" ? ` / ${i.finish}` : ""})`).join("; "),
-      (o.subtotal_cents / 100).toFixed(2), o.discount_code || "", (o.discount_cents / 100).toFixed(2), (o.shipping_cents / 100).toFixed(2), (o.total_cents / 100).toFixed(2),
+      (o.subtotal_cents / 100).toFixed(2), o.discount_code || "", (o.discount_cents / 100).toFixed(2), (o.shipping_cents / 100).toFixed(2), (o.total_cents / 100).toFixed(2), o.commission_cents != null ? (o.commission_cents / 100).toFixed(2) : "",
       one(o.thanks)?.code || "", o.tracking_number, o.notes]; }),
   ]));
   const giftFor = new URLSearchParams(location.search).get("gift");

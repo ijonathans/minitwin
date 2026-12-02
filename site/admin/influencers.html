@@ -19,14 +19,15 @@
 
 <main><div class="container">
   <h1>Influencers</h1>
-  <p class="muted" style="margin-bottom:1rem">Each influencer gets a personal link and QR code, the same way partner shops do. Anyone who opens it is linked to them for 30 days, so their paid orders show up here. Free twins you send them are tracked as <strong>gifted orders</strong> (no payment, not counted as revenue).</p>
+  <p class="muted" style="margin-bottom:1rem">Each influencer gets their own checkout code (like MAYA10). Their followers type it in the discount box at checkout to get money off, and the order is credited to the influencer with the commission you set. Pausing an influencer turns their code off. Free twins you send them are tracked as <strong>gifted orders</strong> (no payment, not counted as revenue).</p>
 
   <div class="stats">
     <div class="stat"><b id="t-active">–</b><span>Active influencers</span></div>
     <div class="stat"><b id="t-gifts">–</b><span>Twins gifted</span></div>
     <div class="stat"><b id="t-posts">–</b><span>Gifts posted about</span></div>
-    <div class="stat"><b id="t-orders">–</b><span>Orders via their links</span></div>
-    <div class="stat"><b id="t-rev">–</b><span>Revenue via their links</span></div>
+    <div class="stat"><b id="t-orders">–</b><span>Orders with their codes</span></div>
+    <div class="stat"><b id="t-rev">–</b><span>Revenue from codes</span></div>
+    <div class="stat"><b id="t-comm">–</b><span>Commission earned</span></div>
   </div>
 
   <div class="store-list" id="s-rows"><p class="muted">Loading…</p></div>
@@ -42,38 +43,44 @@
       <label>Followers<input name="followers" type="number" min="0" inputmode="numeric" placeholder="e.g. 12400"></label>
       <label>Email<input name="email" type="email" maxlength="200"></label>
     </div>
-    <label>Link name (in their link, can't change later)<input name="slug" required maxlength="40" placeholder="e.g. mayahitsit" pattern="[a-z0-9][a-z0-9-]{1,39}"></label>
-    <p class="notice" id="slug-preview"></p>
+    <div class="form-2">
+      <label>Checkout code<input name="code" required maxlength="20" placeholder="e.g. MAYA10" autocomplete="off" spellcheck="false" style="text-transform:uppercase"></label>
+      <label>Buyer discount (%)<input name="percent" type="number" min="1" max="50" value="10" required></label>
+      <label>Their commission (%)<input name="commission_percent" type="number" min="0" max="100" value="10"></label>
+    </div>
+    <p class="notice">Commission is a % of the twins total after the discount (shipping not included), counted once an order is paid.</p>
     <label>Notes (only you see these)<textarea name="notes" rows="2" maxlength="2000" placeholder="e.g. Plays 4.0 league, posts match vlogs on Sundays"></textarea></label>
-    <div class="toolbar" style="margin:0"><button class="btn btn-green" id="form-submit">Add influencer and create link</button>
+    <div class="toolbar" style="margin:0"><button class="btn btn-green" id="form-submit">Add influencer and create code</button>
       <button type="button" class="btn btn-ghost" id="form-cancel" hidden>Cancel editing</button></div>
   </form>
 </div></main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script src="../js/supabase-client.js"></script>
 <script src="admin.js"></script>
 <script>
 const PAID = ["paid", "printing", "shipped"];
 const POST_LABEL = { waiting: "Waiting for post", posted: "Posted", no_post: "No post" };
-let people = [], stats = {}, gifts = {}, editing = null;
-const slugify = s => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/^@/, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+let people = [], codes = {}, stats = {}, gifts = {}, editing = null;
+const slugify = s => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/^@/, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "influencer";
 const handleOf = p => p.handle ? `@${p.handle.replace(/^@/, "")}` : "";
+const normCode = v => String(v || "").trim().toUpperCase().replace(/\s+/g, "");
 
 async function load() {
-  const [s, o, g] = await Promise.all([
+  const [s, c, o, g] = await Promise.all([
     sb.from("stores").select("*").eq("kind", "influencer").order("created_at", { ascending: false }),
-    sb.from("orders").select("store_id, total_cents, paid_at, created_at, order_items(qty)").not("store_id", "is", null).eq("is_gift", false).in("status", PAID),
+    sb.from("discount_codes").select("code, percent, influencer_id").eq("kind", "affiliate"),
+    sb.from("orders").select("affiliate_id, total_cents, commission_cents, paid_at, created_at, order_items(qty)").not("affiliate_id", "is", null).in("status", PAID),
     sb.from("orders").select("id, order_number, status, created_at, shipped_at, influencer_id, gift_post_status, gift_post_links, gift_posted_at, gift_cost_cents, subtotal_cents, order_items(qty, product_name)")
       .eq("is_gift", true).order("created_at", { ascending: false }),
   ]);
   if (s.error) return toast(s.error.message);
   people = s.data; stats = {}; gifts = {};
+  codes = Object.fromEntries((c.data || []).map(x => [x.influencer_id, x]));
   const ids = new Set(people.map(p => p.id));
-  for (const r of (o.data || []).filter(r => ids.has(r.store_id))) {
-    const t = stats[r.store_id] ||= { orders: 0, twins: 0, revenue: 0, last: null };
-    t.orders++; t.twins += r.order_items.reduce((n, i) => n + i.qty, 0); t.revenue += r.total_cents;
+  for (const r of (o.data || []).filter(r => ids.has(r.affiliate_id))) {
+    const t = stats[r.affiliate_id] ||= { orders: 0, twins: 0, revenue: 0, commission: 0, last: null };
+    t.orders++; t.twins += r.order_items.reduce((n, i) => n + i.qty, 0); t.revenue += r.total_cents; t.commission += r.commission_cents || 0;
     const d = r.paid_at || r.created_at; if (!t.last || d > t.last) t.last = d;
   }
   for (const r of (g.data || []).filter(r => r.status !== "cancelled")) (gifts[r.influencer_id] ||= []).push(r);
@@ -83,6 +90,7 @@ async function load() {
   $("#t-posts").textContent = `${giftList.filter(r => r.gift_post_status === "posted").length} of ${giftList.length}`;
   $("#t-orders").textContent = all.reduce((n, t) => n + t.orders, 0);
   $("#t-rev").textContent = usd(all.reduce((n, t) => n + t.revenue, 0));
+  $("#t-comm").textContent = usd(all.reduce((n, t) => n + t.commission, 0));
   draw();
 }
 
@@ -99,26 +107,28 @@ function giftRows(list) {
 }
 
 function draw() {
-  if (!people.length) { $("#s-rows").innerHTML = `<p class="card-box muted">No influencers yet. Add the first one below to get their link and QR code.</p>`; return; }
+  if (!people.length) { $("#s-rows").innerHTML = `<p class="card-box muted">No influencers yet. Add the first one below to create their checkout code.</p>`; return; }
   $("#s-rows").innerHTML = people.map(p => {
-    const t = stats[p.id] || { orders: 0, twins: 0, revenue: 0, last: null }, link = storeLink(p.slug);
+    const t = stats[p.id] || { orders: 0, twins: 0, revenue: 0, commission: 0, last: null }, c = codes[p.id];
     const meta = [handleOf(p), p.platform, p.followers != null ? `${Number(p.followers).toLocaleString()} followers` : "", p.email].filter(Boolean).map(esc).join(" · ");
     return `<article class="store${p.active ? "" : " paused"}" data-id="${p.id}">
-      <div class="store-qr">${typeof qrcode === "function" ? qrSVG(link) : ""}</div>
+      <div class="inf-code">${c
+        ? `<span>Checkout code</span><b>${esc(c.code)}</b><small>${c.percent}% off for buyers<br>${p.commission_percent ?? 0}% commission</small>
+           <button type="button" class="btn btn-sm btn-ghost" data-act="copy">Copy code</button>`
+        : `<span>Checkout code</span><small>None yet.<br>Edit to add one.</small>`}</div>
       <div class="store-main">
-        <div class="store-head"><h3>${esc(p.name)}</h3><span class="badge ${p.active ? "paid" : "cancelled"}">${p.active ? "Active" : "Paused"}</span></div>
+        <div class="store-head"><h3>${esc(p.name)}</h3><span class="badge ${p.active ? "paid" : "cancelled"}">${p.active ? "Active" : "Paused, code off"}</span></div>
         <p class="muted store-contact">${meta || "No details yet"}</p>
-        <div class="store-link"><code>${esc(link)}</code><button type="button" class="btn btn-sm btn-ghost" data-act="copy">Copy link</button></div>
         <dl class="store-stats">
           <div><dt>Orders</dt><dd>${t.orders}</dd></div><div><dt>Twins</dt><dd>${t.twins}</dd></div>
-          <div><dt>Revenue</dt><dd>${usd(t.revenue)}</dd></div><div><dt>Last order</dt><dd>${t.last ? new Date(t.last).toLocaleDateString() : "—"}</dd></div>
+          <div><dt>Revenue</dt><dd>${usd(t.revenue)}</dd></div><div><dt>Commission</dt><dd>${usd(t.commission)}</dd></div>
         </dl>
+        <p class="muted" style="font-size:.85rem;margin:-.3rem 0 .6rem">Last order with their code: ${t.last ? new Date(t.last).toLocaleDateString() : "none yet"}</p>
         <div><strong style="font-size:.8rem;text-transform:uppercase;letter-spacing:.08em">🎁 Gifted twins</strong>${giftRows(gifts[p.id] || [])}</div>
         ${p.notes ? `<p class="store-notes">${esc(p.notes)}</p>` : ""}
         <div class="store-actions">
           <a class="btn btn-sm btn-green" href="index.html?gift=${p.id}">+ Gifted order</a>
-          <button type="button" class="btn btn-sm btn-ghost" data-act="png">Download QR (PNG)</button>
-          <a class="btn btn-sm btn-ghost" href="index.html?store=${p.id}">View link orders</a>
+          <a class="btn btn-sm btn-ghost" href="index.html?store=${p.id}">View orders</a>
           <button type="button" class="btn btn-sm btn-ghost" data-act="csv">Export CSV</button>
           <button type="button" class="btn btn-sm btn-ghost" data-act="edit">Edit</button>
           <button type="button" class="btn btn-sm btn-ghost" data-act="toggle">${p.active ? "Pause" : "Resume"}</button>
@@ -130,58 +140,78 @@ function draw() {
 }
 
 async function exportCSV(p) {
-  const { data, error } = await sb.from("orders").select("order_number, status, is_gift, created_at, paid_at, shipped_at, customer_name, email, subtotal_cents, total_cents, gift_post_status, gift_posted_at, gift_post_links, gift_cost_cents, order_items(qty, product_name)")
-    .or(`store_id.eq.${p.id},influencer_id.eq.${p.id}`).order("created_at", { ascending: false });
+  const { data, error } = await sb.from("orders").select("order_number, status, is_gift, discount_code, created_at, paid_at, shipped_at, customer_name, email, subtotal_cents, discount_cents, total_cents, commission_cents, gift_post_status, gift_posted_at, gift_post_links, gift_cost_cents, order_items(qty, product_name)")
+    .or(`affiliate_id.eq.${p.id},influencer_id.eq.${p.id}`).order("created_at", { ascending: false });
   if (error) return toast(error.message);
   downloadCSV(`minitwin-${p.slug}-orders-${new Date().toISOString().slice(0, 10)}.csv`, [
-    ["Order", "Type", "Status", "Placed", "Paid", "Shipped", "Customer", "Email", "Twins", "Items", "Retail value", "Total paid", "Post status", "Posted on", "Post links", "Your cost"],
-    ...data.map(o => [`MT-${o.order_number}`, o.is_gift ? "Gifted" : "Via link", STATUS_LABEL[o.status], o.created_at, o.paid_at, o.shipped_at, o.customer_name, o.email,
+    ["Order", "Type", "Status", "Placed", "Paid", "Shipped", "Customer", "Email", "Twins", "Items", "Retail value", "Discount", "Total paid", "Commission", "Post status", "Posted on", "Post links", "Your cost"],
+    ...data.map(o => [`MT-${o.order_number}`, o.is_gift ? "Gifted" : `Code ${o.discount_code || ""}`, STATUS_LABEL[o.status], o.created_at, o.paid_at, o.shipped_at, o.customer_name, o.email,
       o.order_items.reduce((n, i) => n + i.qty, 0), o.order_items.map(i => `${i.qty}x ${i.product_name}`).join("; "),
-      (o.subtotal_cents / 100).toFixed(2), (o.total_cents / 100).toFixed(2),
+      (o.subtotal_cents / 100).toFixed(2), (o.discount_cents / 100).toFixed(2), (o.total_cents / 100).toFixed(2),
+      !o.is_gift && o.commission_cents != null && PAID.includes(o.status) ? (o.commission_cents / 100).toFixed(2) : "",
       o.is_gift ? POST_LABEL[o.gift_post_status || "waiting"] : "", o.gift_posted_at || "", (o.gift_post_links || []).join(" "),
       o.gift_cost_cents != null ? (o.gift_cost_cents / 100).toFixed(2) : ""]),
   ]);
 }
 
-const FIELDS = ["name", "slug", "handle", "platform", "followers", "email", "notes"];
 function startEdit(p) {
-  editing = p; const f = $("#inf-form");
-  for (const k of FIELDS) f.elements[k].value = p[k] ?? "";
+  editing = p; const f = $("#inf-form"), c = codes[p.id];
+  for (const k of ["name", "handle", "platform", "followers", "email", "notes", "commission_percent"]) f.elements[k].value = p[k] ?? "";
   if (!p.platform) f.elements.platform.value = "Instagram";
-  f.elements.slug.readOnly = true;
+  f.elements.code.value = c?.code || ""; f.elements.percent.value = c?.percent ?? 10;
+  if (p.commission_percent == null) f.elements.commission_percent.value = 10;
   $("#form-title").textContent = `Edit ${p.name}`; $("#form-submit").textContent = "Save influencer"; $("#form-cancel").hidden = false;
-  slugPreview(); f.scrollIntoView({ behavior: "smooth" }); f.elements.name.focus();
+  f.scrollIntoView({ behavior: "smooth" }); f.elements.name.focus();
 }
 function stopEdit() {
-  editing = null; const f = $("#inf-form"); f.reset(); f.elements.slug.readOnly = false; delete f.elements.slug.dataset.touched;
-  $("#form-title").textContent = "Add an influencer"; $("#form-submit").textContent = "Add influencer and create link"; $("#form-cancel").hidden = true; slugPreview();
-}
-function slugPreview() {
-  const v = $("#inf-form").elements.slug.value;
-  $("#slug-preview").textContent = v ? `Their link: ${storeLink(v)}` : "";
+  editing = null; const f = $("#inf-form"); f.reset();
+  $("#form-title").textContent = "Add an influencer"; $("#form-submit").textContent = "Add influencer and create code"; $("#form-cancel").hidden = true;
 }
 
 requireAdmin().then(() => {
   const f = $("#inf-form");
-  const autoSlug = () => { if (!editing && !f.elements.slug.dataset.touched) { f.elements.slug.value = slugify(f.elements.handle.value || f.elements.name.value); slugPreview(); } };
-  f.elements.name.addEventListener("input", autoSlug);
-  f.elements.handle.addEventListener("input", autoSlug);
-  f.elements.slug.addEventListener("input", () => { f.elements.slug.dataset.touched = "1"; f.elements.slug.value = f.elements.slug.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"); slugPreview(); });
+  // Suggest a code from the handle or name, e.g. "@maya.hits" -> MAYAHITS10
+  const suggest = () => {
+    if (editing || f.elements.code.dataset.touched) return;
+    const base = (f.elements.handle.value || f.elements.name.value.split(/\s+/)[0] || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+    f.elements.code.value = base ? `${base}${f.elements.percent.value || 10}` : "";
+  };
+  ["name", "handle", "percent"].forEach(n => f.elements[n].addEventListener("input", suggest));
+  f.elements.code.addEventListener("input", () => { f.elements.code.dataset.touched = "1"; });
   $("#form-cancel").addEventListener("click", stopEdit);
 
   f.addEventListener("submit", async e => {
     e.preventDefault();
     const v = Object.fromEntries([...new FormData(f)].map(([k, x]) => [k, String(x).trim() || null]));
     if (!v.name) return toast("Enter their name"), f.elements.name.focus();
-    if (!editing && !/^[a-z0-9][a-z0-9-]{1,39}$/.test(v.slug || "")) return toast("Link name: 2–40 lowercase letters, numbers or dashes"), f.elements.slug.focus();
+    const code = normCode(v.code);
+    if (!/^[A-Z0-9-]{4,20}$/.test(code)) return toast("Code: 4–20 letters, numbers or dashes, e.g. MAYA10"), f.elements.code.focus();
+    const percent = Number(v.percent), commission = v.commission_percent == null ? 0 : Number(v.commission_percent);
+    if (!(percent >= 1 && percent <= 50)) return toast("Buyer discount: 1 to 50%"), f.elements.percent.focus();
+    if (!(commission >= 0 && commission <= 100)) return toast("Commission: 0 to 100%"), f.elements.commission_percent.focus();
     const followers = v.followers == null ? null : Math.round(Number(v.followers));
     if (followers !== null && !(followers >= 0)) return toast("Followers should be a number"), f.elements.followers.focus();
-    const row = { name: v.name, handle: v.handle ? v.handle.replace(/^@+/, "") : null, platform: v.platform, followers, email: v.email, notes: v.notes };
-    const { error } = editing
-      ? await sb.from("stores").update(row).eq("id", editing.id)
-      : await sb.from("stores").insert({ ...row, slug: v.slug, kind: "influencer" });
-    if (error) return toast(error.code === "23505" ? "That link name is taken. Try another." : error.message);
-    toast(editing ? "Influencer saved" : "Influencer added. Their link and QR code are ready.");
+    const row = { name: v.name, handle: v.handle ? v.handle.replace(/^@+/, "") : null, platform: v.platform, followers, email: v.email, notes: v.notes, commission_percent: Math.round(commission) };
+    const taken = err => err?.code === "23505" ? `${code} is already used by another code. Pick a different one.` : err?.message;
+    if (editing) {
+      const { error } = await sb.from("stores").update(row).eq("id", editing.id);
+      if (error) return toast(error.message);
+      const old = codes[editing.id];
+      const { error: cErr } = old
+        ? await sb.from("discount_codes").update({ code, percent: Math.round(percent) }).eq("code", old.code)
+        : await sb.from("discount_codes").insert({ code, kind: "affiliate", percent: Math.round(percent), influencer_id: editing.id, note: `Influencer: ${v.name}` });
+      if (cErr) return toast(taken(cErr));
+      toast(old && old.code !== code ? `Saved. Their new code is ${code} (${old.code} no longer works).` : "Influencer saved");
+    } else {
+      const { data: c0 } = await sb.from("discount_codes").select("code").eq("code", code).maybeSingle();
+      if (c0) return toast(`${code} is already used by another code. Pick a different one.`), f.elements.code.focus();
+      const slug = `${slugify(v.handle || v.name)}-${Math.random().toString(36).slice(2, 6)}`;
+      const { data: st, error } = await sb.from("stores").insert({ ...row, slug, kind: "influencer" }).select("id").single();
+      if (error) return toast(error.message);
+      const { error: cErr } = await sb.from("discount_codes").insert({ code, kind: "affiliate", percent: Math.round(percent), influencer_id: st.id, note: `Influencer: ${v.name}` });
+      if (cErr) { await sb.from("stores").delete().eq("id", st.id); return toast(taken(cErr)); }
+      toast(`Influencer added. Their code ${code} works at checkout now.`);
+    }
     stopEdit(); load();
   });
 
@@ -189,21 +219,21 @@ requireAdmin().then(() => {
     const btn = e.target.closest("[data-act]"); if (!btn) return;
     const p = people.find(x => x.id === btn.closest(".store").dataset.id); if (!p) return;
     const act = btn.dataset.act;
-    if (act === "copy") copyText(storeLink(p.slug), "Link copied");
-    if (act === "png") qrPNG(storeLink(p.slug), `minitwin-qr-${p.slug}.png`);
+    if (act === "copy") copyText(codes[p.id]?.code || "", "Code copied");
     if (act === "csv") exportCSV(p);
     if (act === "edit") startEdit(p);
     if (act === "toggle") {
       const { error } = await sb.from("stores").update({ active: !p.active }).eq("id", p.id);
       if (error) return toast(error.message);
-      toast(p.active ? "Paused: new orders from this link won't be linked to them" : "Resumed"); load();
+      toast(p.active ? `Paused: ${codes[p.id]?.code || "their code"} stops working at checkout` : "Resumed: their code works again"); load();
     }
     if (act === "delete") {
       const n = stats[p.id]?.orders || 0, g = (gifts[p.id] || []).length;
-      if (!confirm(`Delete ${p.name}?${n || g ? `\n\nTheir ${n} link order(s) and ${g} gifted order(s) stay in Orders but will no longer show who they're from. To keep the history, use Pause instead.` : ""}\n\nTheir link will stop linking orders to them.`)) return;
+      if (!confirm(`Delete ${p.name}?\n\nTheir code ${codes[p.id]?.code || ""} will be deleted and stop working.${n || g ? `\nTheir ${n} code order(s) and ${g} gifted order(s) stay in Orders but will no longer show who they're from. To keep the history, use Pause instead.` : ""}`)) return;
       const { error } = await sb.from("stores").delete().eq("id", p.id);
       if (error) return toast(error.message);
       if (g) await sb.from("orders").update({ influencer_id: null }).eq("influencer_id", p.id);
+      if (n) await sb.from("orders").update({ affiliate_id: null }).eq("affiliate_id", p.id);
       toast("Influencer deleted"); load();
     }
   });

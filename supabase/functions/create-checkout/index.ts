@@ -4,7 +4,8 @@
 //        store?: "<partner shop slug from its QR code>", discount_code?: "TWIN-XXXXX" }
 // POST { action: "check_code", code, qty? } -> { ok, code, percent, kind, min_qty, expires_at } | { error }   (live check for the checkout page)
 // Codes: "thank_you" (one use, printed on a card; only works once you link it to an order in Admin → Orders) or "promo" (created in Admin → Discounts: unlimited uses between
-// starts_at and expires_at, optional minimum number of twins).
+// starts_at and expires_at, optional minimum number of twins) or "affiliate" (an influencer's own code from Admin → Influencers:
+// unlimited uses while the influencer is active; the order is credited to them with commission_cents = their % of the twins total).
 // Creates a pending order (prices from the DB, never from the browser), signed photo upload slots,
 // and a Stripe Checkout Session. When `customer` is sent, the contact + shipping details are saved on the
 // order before payment and pre-filled on Stripe's page (via a Stripe Customer).
@@ -33,13 +34,18 @@ const normCode = (v: unknown) => typeof v === "string" ? v.trim().toUpperCase().
 async function findCode(db: any, raw: unknown, qty?: number): Promise<{ code?: any; error?: string }> {
   const code = normCode(raw);
   if (!/^[A-Z0-9-]{4,20}$/.test(code)) return { error: "That code doesn't look right. Check it and try again." };
-  const { data } = await db.from("discount_codes").select("code, kind, order_id, percent, starts_at, expires_at, used_at, min_qty").eq("code", code).maybeSingle();
+  const { data } = await db.from("discount_codes").select("code, kind, order_id, percent, starts_at, expires_at, used_at, min_qty, influencer_id").eq("code", code).maybeSingle();
   if (!data) return { error: "We couldn't find that code." };
   const now = new Date();
   if (data.kind === "thank_you" && data.used_at) return { error: "That code has already been used." };
   if (data.kind === "thank_you" && !data.order_id) return { error: "That code isn't active yet." };
   if (data.starts_at && new Date(data.starts_at) > now) return { error: "That code isn't active yet." };
   if (data.expires_at && new Date(data.expires_at) < now) return { error: "That code has expired." };
+  if (data.kind === "affiliate") {
+    const { data: inf } = await db.from("stores").select("id, active, commission_percent").eq("id", data.influencer_id ?? "").maybeSingle();
+    if (!inf?.active) return { error: "That code isn't active right now." };
+    data.commission_percent = inf.commission_percent ?? 0;
+  }
   if (data.min_qty && typeof qty === "number" && qty < data.min_qty)
     return { error: `${data.code} needs at least ${data.min_qty} twins in your cart (you have ${qty}).` };
   return { code: data };
@@ -103,7 +109,7 @@ Deno.serve(async (req) => {
   // Partner shop from its QR code (ignored if unknown or inactive).
   let storeId: string | null = null;
   if (typeof body.store === "string" && /^[a-z0-9][a-z0-9-]{1,39}$/.test(body.store.trim().toLowerCase())) {
-    const { data: st } = await db.from("stores").select("id").eq("slug", body.store.trim().toLowerCase()).eq("active", true).maybeSingle();
+    const { data: st } = await db.from("stores").select("id").eq("slug", body.store.trim().toLowerCase()).eq("kind", "shop").eq("active", true).maybeSingle();
     storeId = st?.id ?? null;
   }
 
@@ -144,13 +150,16 @@ Deno.serve(async (req) => {
   for (const l of lines) l.paid = discount ? Math.round(l.unit * (100 - discount.percent) / 100) : l.unit;
   const subtotal = lines.reduce((n, l) => n + l.unit * l.qty, 0);
   const discountCents = lines.reduce((n, l) => n + (l.unit - l.paid) * l.qty, 0);
+  // Influencer code: credit the order to them, commission on the twins total after the discount (shipping excluded).
+  const affiliateId = discount?.kind === "affiliate" ? discount.influencer_id : null;
+  const commission = affiliateId ? Math.round((subtotal - discountCents) * (discount.commission_percent ?? 0) / 100) : null;
   const shipping = subtotal >= settings.free_shipping_over_cents ? 0 : settings.shipping_flat_cents; // threshold uses the pre-discount subtotal
 
   // 1) Pending order (with the buyer's details, so unpaid checkouts still show who they were)
   const { data: order, error: oErr } = await db.from("orders")
     .insert({
       status: "pending_payment", notes, subtotal_cents: subtotal, shipping_cents: shipping, total_cents: subtotal - discountCents + shipping,
-      store_id: storeId, discount_code: discount?.code ?? null, discount_cents: discountCents,
+      store_id: storeId, discount_code: discount?.code ?? null, discount_cents: discountCents, affiliate_id: affiliateId, commission_cents: commission,
       email: contact?.email ?? null, customer_name: contact?.name ?? null, phone: contact?.phone ?? null,
       shipping_address: contact?.address ?? null,
     })

@@ -21,15 +21,32 @@
 </div></header>
 <main>
 
-<section class="hero"><div class="container">
-  <div>
+<section class="hero hero-slides" aria-roledescription="carousel" aria-label="Mini Twin photos">
+  <div class="hero-bg">
+    <picture class="slide is-active">
+      <source media="(max-width: 759px)" srcset="img/2026-12-02-hero-racquets-tall.jpg">
+      <img src="img/2026-12-02-hero-racquets-wide.jpg" alt="Two full-size tennis racquets on a blue court, each with its matching mini twin keychain beside it" style="--pos:50% 55%" fetchpriority="high" decoding="async">
+    </picture>
+    <picture class="slide">
+      <source media="(max-width: 759px)" srcset="img/2026-12-02-hero-court-tall.jpg">
+      <img src="img/2026-12-02-hero-court-wide.jpg" alt="A white and blue racquet on court with its mini twin keychain and tennis balls" style="--pos:50% 60%" loading="lazy" decoding="async">
+    </picture>
+    <picture class="slide">
+      <source media="(max-width: 759px)" srcset="img/2026-12-02-hero-bag-tall.jpg">
+      <img src="img/2026-12-02-hero-bag-wide.jpg" alt="A mini twin keychain hanging on a tennis bag, with the full-size racquet resting on top" style="--pos:50% 50%" loading="lazy" decoding="async">
+    </picture>
+  </div>
+  <div class="container"><div class="hero-copy">
     <span class="eyebrow">Handmade tennis keychains</span>
     <h1>Your racquet<span class="script">made mini.</span></h1>
     <p>Same strings. Same grip. Way smaller. A handmade keychain twin of the racquet you love, for your bag, your keys, your team.</p>
     <div class="hero-actions"><a href="shop.html" class="btn">Shop Now</a><a href="about.html" class="btn btn-ghost">How it's made</a></div>
-  </div>
-  <img class="hero-img" src="img/2026-11-29-hero.jpg" alt="Two full-size tennis racquets on a blue court, each with its matching mini twin keychain beside it" width="1100" height="1375">
-</div></section>
+    <div class="hero-dots" role="group" aria-label="Choose photo">
+      <button type="button" aria-label="Photo 1 of 3" aria-current="true"></button><button type="button" aria-label="Photo 2 of 3"></button><button type="button" aria-label="Photo 3 of 3"></button>
+      <button type="button" class="hero-pause" aria-label="Pause slideshow" aria-pressed="false"><svg class="i-pause" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="1.5" width="2.6" height="9" rx=".6"/><rect x="7.4" y="1.5" width="2.6" height="9" rx=".6"/></svg><svg class="i-play" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.5z"/></svg></button>
+    </div>
+  </div></div>
+</section>
 
 <section class="trust" aria-label="Why MINI TWIN"><div class="container"><ul>
   <li><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z"/></svg><span><strong>Handmade</strong> one at a time</span></li>
@@ -109,6 +126,35 @@ document.addEventListener("catalog:ready", () => {
   if (prices.length) document.getElementById("price-from").textContent = "$" + Math.min(...prices).toFixed(0);
   document.querySelectorAll(".free-over").forEach(el => el.textContent = SHIPPING.freeOver.toFixed(0));
 });
+</script>
+<script>
+// Home hero slideshow: crossfades the background photo every 5.5s. Dots jump to a photo; the last button pauses.
+// Pauses on hover/focus and when the tab is hidden; doesn't auto-play for people who prefer reduced motion.
+(() => {
+  const root = document.querySelector(".hero-slides"); if (!root) return;
+  const slides = [...root.querySelectorAll(".slide")], dots = [...root.querySelectorAll(".hero-dots button:not(.hero-pause)")];
+  const pauseBtn = root.querySelector(".hero-pause");
+  let i = 0, timer = null, paused = matchMedia("(prefers-reduced-motion: reduce)").matches, hold = false;
+  const show = n => {
+    i = (n + slides.length) % slides.length;
+    slides.forEach((s, k) => s.classList.toggle("is-active", k === i));
+    dots.forEach((d, k) => d.toggleAttribute("aria-current", k === i));
+  };
+  const sync = () => {
+    clearInterval(timer); timer = null;
+    if (!paused && !hold && !document.hidden) timer = setInterval(() => show(i + 1), 5500);
+    pauseBtn.setAttribute("aria-pressed", paused); pauseBtn.setAttribute("aria-label", paused ? "Play slideshow" : "Pause slideshow");
+    pauseBtn.classList.toggle("is-paused", paused);
+  };
+  dots.forEach((d, k) => d.addEventListener("click", () => { show(k); sync(); }));
+  pauseBtn.addEventListener("click", () => { paused = !paused; sync(); });
+  root.addEventListener("mouseenter", () => { hold = true; sync(); });
+  root.addEventListener("mouseleave", () => { hold = false; sync(); });
+  root.addEventListener("focusin", () => { hold = true; sync(); });
+  root.addEventListener("focusout", () => { hold = false; sync(); });
+  document.addEventListener("visibilitychange", sync);
+  sync();
+})();
 </script>
 </body>
 </html>

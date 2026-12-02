@@ -292,3 +292,8 @@ body.has-savebar main { padding-bottom: 7rem; }
 .gift-list a { font-weight: 600; }
 @media (max-width: 520px) { .gift-grid { grid-template-columns: 1fr; } }
 .post-admin.flash { box-shadow: 0 0 0 3px var(--ball); }
+.inf-code { background: #fbf8f1; border: 1px dashed var(--green); border-radius: 12px; padding: .8rem; display: grid; gap: .35rem; text-align: center; justify-items: center; }
+.inf-code span { font: 600 .68rem var(--sans); text-transform: uppercase; letter-spacing: .1em; opacity: .7; }
+.inf-code b { font: 700 1.25rem var(--sans); letter-spacing: .06em; word-break: break-all; }
+.inf-code small { font-size: .78rem; opacity: .8; line-height: 1.35; }
+.inf-code .btn { white-space: nowrap; }
