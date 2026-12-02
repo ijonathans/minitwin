@@ -13,18 +13,18 @@
 <body class="admin" hidden>
 <header class="admin-bar"><div class="container">
   <a class="brand" href="index.html">MINI TWIN · Admin</a>
-  <nav><a href="index.html">Orders</a><a href="products.html">Products</a><a href="stores.html">Stores</a><a href="influencers.html">Influencers</a><a href="discounts.html">Discounts</a><a href="reviews.html" aria-current="page">Reviews</a><a href="analytics.html">Analytics</a><a href="../oncourt.html" target="_blank">View On court page ↗</a>
+  <nav><a href="index.html">Orders</a><a href="products.html">Products</a><a href="stores.html">Stores</a><a href="influencers.html">Influencers</a><a href="discounts.html">Discounts</a><a href="reviews.html" aria-current="page">Reviews</a><a href="analytics.html">Analytics</a><a href="../gallery.html" target="_blank">View Gallery page ↗</a>
     <span class="muted" id="who" style="font-size:.85rem"></span><button id="signout">Sign out</button></nav>
 </div></header>
 
 <main><div class="container">
   <h1>Reviews &amp; Instagram</h1>
-  <p class="muted" style="margin-bottom:1rem">Posts here appear on the public <a href="../oncourt.html" target="_blank">On court</a> page, and the first 4 appear on the Shop page. Lower "Order" numbers show first. Untick <strong>Visible</strong> to hide a post without deleting it.</p>
+  <p class="muted" style="margin-bottom:1rem">Posts here appear on the public <a href="../gallery.html" target="_blank">Gallery</a> page, and the first 4 appear on the Shop page. Lower "Order" numbers show first. Untick <strong>Visible</strong> to hide a post without deleting it.</p>
 
   <h2 style="margin-top:0">Add a post or review</h2>
   <form class="form card-box" id="add-post" novalidate>
     <div class="form-2">
-      <label>Type<select name="kind"><option value="instagram">Instagram post</option><option value="review">Customer review</option></select></label>
+      <label>Type<select name="kind"><option value="instagram">Instagram post</option><option value="review">Customer review</option><option value="custom_order">Custom order (your photo of a customer's twin)</option></select></label>
       <label>Name or @handle<input name="author" maxlength="80" placeholder="e.g. @sam.tennis or Sam L."></label>
       <label>Stars (optional)<select name="rating"><option value="">No stars</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
     </div>
@@ -34,7 +34,7 @@
       <label>Link to the post (optional, must start with https://)<input name="link" type="url" maxlength="300" placeholder="https://www.instagram.com/p/..."></label>
     </div>
     <p class="notice">Only post photos and words you have permission to use. For Instagram, ask the person first or repost from your own account.</p>
-    <button class="btn btn-green" id="add-btn">Add to On court</button>
+    <button class="btn btn-green" id="add-btn">Add to Gallery</button>
   </form>
 
   <h2>Posts</h2>
@@ -89,7 +89,7 @@ function draw() {
         <label class="btn btn-sm btn-ghost pa-replace">${p.image_url ? "Replace photo" : "Add photo"}<input type="file" accept="image/jpeg,image/png,image/webp" hidden data-act="photo"></label></div>
       <div class="pa-fields">
         ${p.order_id ? `<div class="pa-from" style="grid-column:1/-1;font-size:.88rem">${p.active ? "" : `<span class="badge pending-review">New, waiting for approval</span> `}Sent by the customer from order ${p.order ? `<a href="index.html#${p.order.id}">MT-${p.order.order_number}</a>` : "(deleted order)"} · ${fmtDate(p.created_at)}${p.active ? "" : " · tick Visible and save to show it on the site"}</div>` : ""}
-        <label class="fld">Type<select name="kind"><option value="instagram" ${p.kind === "instagram" ? "selected" : ""}>Instagram</option><option value="review" ${p.kind === "review" ? "selected" : ""}>Review</option></select></label>
+        <label class="fld">Type<select name="kind"><option value="instagram" ${p.kind === "instagram" ? "selected" : ""}>Instagram</option><option value="review" ${p.kind === "review" ? "selected" : ""}>Review</option><option value="custom_order" ${p.kind === "custom_order" ? "selected" : ""}>Custom order</option></select></label>
         <label class="fld">Name or @handle<input name="author" maxlength="80" value="${esc(p.author || "")}"></label>
         <label class="fld">Stars<select name="rating"><option value="">None</option>${[5, 4, 3, 2, 1].map(n => `<option ${p.rating === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
         <label class="fld">Order<input name="sort" type="number" inputmode="numeric" value="${p.sort}"></label>
@@ -147,9 +147,9 @@ requireAdmin().then(() => {
       const top = posts.length ? Math.min(...posts.map(p => p.sort)) : 100;
       const { error } = await sb.from("community_posts").insert({ ...row, sort: top - 1 });
       if (error) throw error;
-      f.reset(); toast("Added. It's live on the On court page."); load();
+      f.reset(); toast("Added. It's live on the Gallery page."); load();
     } catch (err) { toast(err.message); }
-    btn.disabled = false; btn.textContent = "Add to On court";
+    btn.disabled = false; btn.textContent = "Add to Gallery";
   });
 
   $("#rows").addEventListener("input", markDirty);
@@ -170,7 +170,7 @@ requireAdmin().then(() => {
   $("#rows").addEventListener("click", async e => {
     if (e.target.dataset.act !== "delete") return;
     const el = e.target.closest(".post-admin"), p = posts.find(x => String(x.id) === el.dataset.id);
-    if (!confirm(`Delete this ${p.kind === "instagram" ? "post" : "review"}${p.author ? ` from ${p.author}` : ""}? This can't be undone.\n(To hide it for now, untick Visible instead.)`)) return;
+    if (!confirm(`Delete this ${p.kind === "review" ? "review" : "post"}${p.author ? ` from ${p.author}` : ""}? This can't be undone.\n(To hide it for now, untick Visible instead.)`)) return;
     const { error } = await sb.from("community_posts").delete().eq("id", p.id);
     if (error) return toast(error.message);
     const old = pathOf(p.image_url); if (old) await sb.storage.from(BUCKET).remove([old]);

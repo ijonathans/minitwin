@@ -1,21 +1,22 @@
-// "On court" wall: Instagram posts and reviews, managed in Admin → Reviews.
-// Used on oncourt.html (all posts) and as the "Seen on court" strip on shop.html (data-limit="4").
+// Gallery wall: custom orders, customer reviews and Instagram posts, managed in Admin → Reviews.
+// Used on gallery.html (all posts) and as the "From the gallery" strip on shop.html (data-limit="4").
 (() => {
   const grid = document.getElementById("oncourt-grid");
   if (!grid) return;
   const strip = document.getElementById("oncourt-strip");
   const limit = Number(grid.dataset.limit) || 60;
   const https = u => (/^https:\/\//.test(u || "") ? u : null);
+  const KIND_LABEL = { instagram: "Instagram", review: "Review", custom_order: "Custom order" };
   const stars = n => (n ? `<div class="stars" role="img" aria-label="${n} out of 5 stars">${"★".repeat(n)}${"☆".repeat(5 - n)}</div>` : "");
 
   const postHTML = p => {
     const img = https(p.image_url), link = https(p.link);
     return `<article class="post">
-      ${img ? `<img src="${escH(img)}" alt="${escH(p.author ? `Photo shared by ${p.author}` : "Customer photo of a MINI TWIN")}" loading="lazy">` : ""}
+      ${img ? `<img src="${escH(img)}" alt="${escH(p.kind === "custom_order" ? `MINI TWIN keychains${p.author ? ` ${p.author.toLowerCase().startsWith("made for") ? p.author.charAt(0).toLowerCase() + p.author.slice(1) : `made for ${p.author}`}` : " made for a customer"}` : p.author ? `Photo shared by ${p.author}` : "Customer photo of a MINI TWIN")}" loading="lazy">` : ""}
       <div class="post-body">
-        ${stars(p.rating)}
-        ${p.body ? `<p class="post-text">“${escH(p.body)}”</p>` : ""}
-        <div class="post-meta"><span class="post-author">${escH(p.author || "")}</span><span class="post-kind">${p.kind === "instagram" ? "Instagram" : "Review"}</span></div>
+        ${p.kind === "custom_order" ? "" : stars(p.rating)}
+        ${p.body ? `<p class="post-text">${p.kind === "custom_order" ? escH(p.body) : `“${escH(p.body)}”`}</p>` : ""}
+        <div class="post-meta"><span class="post-author">${escH(p.author || "")}</span><span class="post-kind">${KIND_LABEL[p.kind] || "Review"}</span></div>
         ${link ? `<a class="post-link" href="${escH(link)}" target="_blank" rel="noopener">${p.kind === "instagram" ? "View on Instagram" : "Read more"} ↗</a>` : ""}
       </div>
     </article>`;
