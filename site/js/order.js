@@ -40,7 +40,7 @@
 
   // Photos at the top of the page (files in site/img). Edit this list to change them; the first one is the main photo.
   const ORDER_PHOTOS = [
-    { src: "img/2026-12-02-hero-02-racquet-tall.jpg", alt: "A full-size racquet on a blue court with its matching mini twin keychain beside it" },
+    { src: "img/2026-12-04-order-racquet.jpg", alt: "A full-size racquet on a blue court with its matching mini twin keychain beside it" },
     { src: "img/2026-12-02-hero-racquets-tall.jpg", alt: "Two full-size racquets on a blue court, each with its matching mini twin keychain" },
     { src: "img/2026-12-04-order-twins-1.jpg", alt: "Purple, green and black-and-white mini twin keychains with tennis-ball charms on a blue court" },
     { src: "img/2026-12-04-order-bag-photo-01.jpg", alt: "Mini twin keychains hanging from a tennis backpack on court" },
