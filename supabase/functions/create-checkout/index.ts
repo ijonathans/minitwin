@@ -114,7 +114,7 @@ Deno.serve(async (req) => {
   }
 
   const [{ data: products }, { data: options }, { data: settings }] = await Promise.all([
-    db.from("products").select("*").eq("active", true),
+    db.from("products").select("*").eq("active", true).eq("for_sale", true), // example-photo models (for_sale = false) can't be bought
     db.from("product_options").select("*").eq("active", true),
     db.from("settings").select("*").eq("id", 1).single(),
   ]);

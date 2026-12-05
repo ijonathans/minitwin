@@ -399,3 +399,36 @@ details[open] summary::after { transform: rotate(45deg); }
   .hero-slides .container { min-height: 0; padding: .5rem 0 2.75rem; margin-top: -3.5rem; position: relative; }
   .hero-dots { margin-top: 1.5rem; }
 }
+
+/* Order page (2026-12-04): the Custom Twin is the one product; photos of past twins around it */
+.order-layout { display: grid; gap: clamp(1.5rem, 4vw, 3rem); align-items: start; }
+@media (min-width: 900px) { .order-layout { grid-template-columns: 1.05fr .95fr; } }
+.order-main img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 20px; background: var(--chalk-2); }
+.order-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: .5rem; margin-top: .75rem; }
+.order-thumbs button { padding: 0; border: 2px solid transparent; border-radius: 12px; overflow: hidden; cursor: pointer; background: none; }
+.order-thumbs button[aria-current="true"] { border-color: var(--green); }
+.order-thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.order-card { background: var(--surface, #fff); border: 1px solid var(--line, #E4DED2); border-radius: 20px; padding: clamp(1.25rem, 3vw, 2rem); display: grid; gap: 1.1rem; position: sticky; top: 90px; }
+.order-title { font-size: clamp(1.5rem, 3vw, 2rem); margin: -.4rem 0 0; }
+.order-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .8rem; }
+.order-price #order-price { font: 700 1.8rem var(--sans); color: var(--green); }
+.order-price .muted { font-size: .9rem; }
+.order-fields { gap: .85rem; }
+.order-fields label { font-size: .85rem; }
+.order-fields select, .order-fields input { width: 100%; }
+.order-qty { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.order-label { font-size: .85rem; font-weight: 500; }
+.order-qty .qty { margin-top: 0; }
+.order-photo-note { display: flex; gap: .7rem; align-items: flex-start; background: #F1F6DA; border: 1px solid #DDE7AE; border-radius: 12px; padding: .8rem .9rem; font-size: .9rem; line-height: 1.45; }
+.order-photo-note svg { flex: 0 0 auto; color: var(--green); margin-top: 1px; }
+.order-add { width: 100%; justify-content: center; font-size: 1.05rem; padding: .95rem 1.2rem; }
+.steps { list-style: none; padding: 0; margin: 1.5rem 0 0; display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); counter-reset: step; }
+.steps li { background: var(--surface, #fff); border-radius: 16px; padding: 1.25rem 1.3rem; display: grid; gap: .35rem; counter-increment: step; }
+.steps li::before { content: counter(step); width: 32px; height: 32px; border-radius: 999px; background: var(--green); color: var(--chalk); display: grid; place-items: center; font-weight: 700; margin-bottom: .3rem; }
+.steps span { color: var(--ink-soft, #4D6358); font-size: .95rem; }
+.showcase-grid { display: grid; gap: clamp(1rem, 2vw, 1.5rem); grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.showcase-item { margin: 0; }
+.showcase-item img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 16px; }
+.showcase-item figcaption { display: flex; justify-content: space-between; gap: .5rem; margin-top: .5rem; font-size: .9rem; }
+.showcase-item figcaption span { font: 700 .72rem var(--serif); letter-spacing: .12em; color: var(--clay); text-transform: uppercase; }
+@media (max-width: 899px) { .order-card { position: static; } }

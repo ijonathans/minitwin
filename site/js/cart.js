@@ -81,7 +81,7 @@ const Cart = {
     return { subtotal, discount, shipping, total: (subC - discC) / 100 + shipping };
   },
   linesHTML(editable = true) {
-    if (!this.items.length) return `<p class="empty">Your cart is empty.<br><a href="shop.html">Find your twin →</a></p>`;
+    if (!this.items.length) return `<p class="empty">Your cart is empty.<br><a href="order.html">Design your twin →</a></p>`;
     return this.items.map(l => {
       const p = PRODUCTS.find(x => x.id === l.id);
       if (!p) return "";

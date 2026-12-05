@@ -19,6 +19,7 @@
 
 <main><div class="container">
   <h1>Products</h1>
+  <p class="banner" style="margin-bottom:1rem">Only products with <strong>For sale</strong> ticked can be ordered (the Custom Twin). The rest show as photos under "Twins we've made" on the Order page. Untick <strong>Visible</strong> to hide one completely.</p>
   <p class="muted" style="margin-bottom:1rem">Edit anything below, then press <strong>Save all changes</strong>. Untick <strong>Visible</strong> to hide a product for now; <strong>Delete</strong> removes it for good (past orders keep their details).</p>
   <div class="prod-list" id="p-rows"></div>
 
@@ -34,7 +35,8 @@
       <label>Note shown on the shop card (optional)<input name="note"></label>
     </div>
     <div class="toolbar"><label class="check"><input type="checkbox" name="featured"> Featured on home page</label>
-      <label class="check"><input type="checkbox" name="requires_photo"> Customer must upload a racquet photo</label></div>
+      <label class="check"><input type="checkbox" name="requires_photo"> Customer must upload a racquet photo</label>
+      <label class="check"><input type="checkbox" name="for_sale"> For sale (untick = example photo only, shown under "Twins we've made")</label></div>
     <button class="btn btn-green">Add product</button>
   </form>
   <datalist id="brand-list"></datalist>
@@ -131,6 +133,7 @@ async function loadProducts() {
         <label class="check"><input name="active" type="checkbox" ${p.active ? "checked" : ""}> Visible</label>
         <label class="check"><input name="featured" type="checkbox" ${p.featured ? "checked" : ""}> Featured</label>
         <label class="check"><input name="requires_photo" type="checkbox" ${p.requires_photo ? "checked" : ""}> Needs photo</label>
+        <label class="check" title="Untick to show it only as an example photo on the Order page"><input name="for_sale" type="checkbox" ${p.for_sale !== false ? "checked" : ""}> For sale</label>
       </div>
     </div>
     <div class="prod-actions">
@@ -251,7 +254,7 @@ requireAdmin().then(() => {
         res = await sb.from("products").update({
           name: val(row, "name").trim(), brand: val(row, "brand").trim(), price_cents: cents(val(row, "price")),
           sort: parseInt(val(row, "sort")) || 0, featured: val(row, "featured"), requires_photo: val(row, "requires_photo"),
-          active: val(row, "active"), note: val(row, "note").trim() || null,
+          active: val(row, "active"), for_sale: val(row, "for_sale"), note: val(row, "note").trim() || null,
         }).eq("id", row.dataset.id);
         if (!res.error) { const b = $(".status-badge", row), live = val(row, "active"); b.className = `badge status-badge ${live ? "paid" : "pending_payment"}`; b.textContent = live ? "Live" : "Hidden"; }
       } else if (row.matches(".opt")) {
@@ -338,7 +341,7 @@ requireAdmin().then(() => {
       const images = await uploadPhotos(id, files, (n, t) => btn.textContent = `Uploading ${n} of ${t}...`);
       const { error } = await sb.from("products").insert({
         id, name: f.get("name").trim(), brand: f.get("brand").trim(), price_cents: cents(f.get("price")), images,
-        note: f.get("note")?.trim() || null, featured: !!f.get("featured"), requires_photo: !!f.get("requires_photo"),
+        note: f.get("note")?.trim() || null, featured: !!f.get("featured"), requires_photo: !!f.get("requires_photo"), for_sale: !!f.get("for_sale"),
         sort: (document.querySelectorAll("#p-rows tr").length + 1) * 10,
       });
       if (error) throw error.code === "23505" ? new Error("A product with that type + name already exists") : error;

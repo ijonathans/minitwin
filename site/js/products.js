@@ -10,7 +10,9 @@ const VARIANTS = {
   finish: { "Standard": 0, "Gloss coat": 3, "Gift box": 6 },
 };
 
-// "brand" holds the play style shown on the card and used by the shop filters: Spin, Control, Power or Custom.
+// PRODUCTS = what can be bought (the Custom Twin). SHOWCASE = example twins shown as photos only
+// (products with "For sale" unticked in Admin → Products). "brand" holds the play style: Spin, Control, Power or Custom.
+const SHOWCASE = [];
 const PRODUCTS = [
   { id: "babolat-pure-aero",   brand: "Spin",    name: "Red Spin 2026",                 price: 25, img: "img/p1.jpg", featured: true },
   { id: "babolat-pure-drive",  brand: "Power",   name: "Purple Power 2026",             price: 25, img: "img/p4.jpg" },
@@ -23,6 +25,9 @@ const PRODUCTS = [
   { id: "custom-twin",         brand: "Custom",  name: "Your Racquet, Custom Twin", price: 25, img: "img/p8.jpg", featured: true,
     requiresPhoto: true, note: "Upload a photo of your racquet at checkout." },
 ];
+// Fallback: everything except the Custom Twin is an example photo.
+SHOWCASE.push(...PRODUCTS.filter(p => p.id !== "custom-twin"));
+PRODUCTS.splice(0, PRODUCTS.length, ...PRODUCTS.filter(p => p.id === "custom-twin"));
 
 // Filter chips in a fixed order: All, Spin, Control, Power, then anything else, Custom last.
 const TYPE_ORDER = ["Spin", "Control", "Power"];
@@ -41,11 +46,14 @@ const CATALOG = (async () => {
     ]);
     if (p.error || o.error || s.error || !p.data.length) throw p.error || o.error || s.error || new Error("empty catalog");
 
-    PRODUCTS.splice(0, PRODUCTS.length, ...p.data.map(r => ({
+    const rows = p.data.map(r => ({
       id: r.id, brand: r.brand, name: r.name, price: r.price_cents / 100, img: r.img,
       images: (r.images && r.images.length ? r.images : [r.img]).filter(Boolean),
-      featured: r.featured, requiresPhoto: r.requires_photo, note: r.note || undefined,
-    })));
+      featured: r.featured, requiresPhoto: r.requires_photo, note: r.note || undefined, forSale: r.for_sale !== false,
+    }));
+    if (!rows.some(r => r.forSale)) throw new Error("nothing for sale");
+    PRODUCTS.splice(0, PRODUCTS.length, ...rows.filter(r => r.forSale));
+    SHOWCASE.splice(0, SHOWCASE.length, ...rows.filter(r => !r.forSale));
     const of = k => o.data.filter(x => x.kind === k);
     VARIANTS.strings = of("strings").map(x => x.label);
     VARIANTS.grip = of("grip").map(x => x.label);

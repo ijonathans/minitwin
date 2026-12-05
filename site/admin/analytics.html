@@ -109,7 +109,7 @@ const sourceLabel = s => {
   if (/netlify\.app$/.test(s)) return "Netlify preview link";
   return s;
 };
-const pageLabel = p => ({ "/": "Home", "/shop": "Shop", "/about": "About", "/faq": "FAQ / Contact", "/gallery": "Gallery", "/oncourt": "Gallery (old link)", "/checkout": "Checkout", "/success": "Thank-you (ordered)" })[p] || p;
+const pageLabel = p => ({ "/": "Home", "/order": "Order", "/shop": "Shop (old link)", "/about": "About", "/faq": "FAQ / Contact", "/gallery": "Gallery", "/oncourt": "Gallery (old link)", "/checkout": "Checkout", "/success": "Thank-you (ordered)" })[p] || p;
 const listHTML = (pairs, empty = "Nothing yet.") => pairs.length
   ? pairs.map(([k, v]) => `<div><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join("") : `<p class="muted">${empty}</p>`;
 const countBy = (arr, key) => { const m = new Map(); for (const x of arr) { const k = key(x); if (k != null) m.set(k, (m.get(k) || 0) + 1); } return m; };

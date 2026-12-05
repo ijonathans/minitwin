@@ -38,7 +38,7 @@ function downloadCSV(name, rows) {
 // ---- Public site address (QR codes always point at the live store) ----
 const SITE = "https://minitwin.store";
 const storeLink = slug => `${SITE}/?store=${encodeURIComponent(slug)}`;
-const codeLink = code => `${SITE}/shop.html?code=${encodeURIComponent(code)}`;
+const codeLink = code => `${SITE}/order.html?code=${encodeURIComponent(code)}`;
 
 // ---- QR codes (pages that use these load qrcode-generator first) ----
 function qrMatrix(text) { const q = qrcode(0, "M"); q.addData(text); q.make(); return q; }
