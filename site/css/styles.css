@@ -403,8 +403,8 @@ details[open] summary::after { transform: rotate(45deg); }
 /* Order page (2026-12-04): the Custom Twin is the one product; photos of past twins around it */
 .order-layout { display: grid; gap: clamp(1.5rem, 4vw, 3rem); align-items: start; }
 @media (min-width: 900px) { .order-layout { grid-template-columns: 1.05fr .95fr; } }
-.order-main img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 20px; background: var(--chalk-2); }
-.order-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: .5rem; margin-top: .75rem; }
+.order-main img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 20px; background: var(--chalk-2); }
+.order-thumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin-top: .75rem; }
 .order-thumbs button { padding: 0; border: 2px solid transparent; border-radius: 12px; overflow: hidden; cursor: pointer; background: none; }
 .order-thumbs button[aria-current="true"] { border-color: var(--green); }
 .order-thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }

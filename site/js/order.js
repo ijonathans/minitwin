@@ -38,15 +38,18 @@
     document.querySelectorAll(".free-over").forEach(el => el.textContent = SHIPPING.freeOver.toFixed(0));
   }
 
-  // Photos: the Custom Twin's own photos first, then one photo of each example twin.
+  // Photos at the top of the page (files in site/img). Edit this list to change them; the first one is the main photo.
+  const ORDER_PHOTOS = [
+    { src: "img/2026-12-02-hero-02-racquet-tall.jpg", alt: "A full-size racquet on a blue court with its matching mini twin keychain beside it" },
+    { src: "img/2026-12-02-hero-racquets-tall.jpg", alt: "Two full-size racquets on a blue court, each with its matching mini twin keychain" },
+    { src: "img/2026-12-04-order-twins-1.jpg", alt: "Purple, green and black-and-white mini twin keychains with tennis-ball charms on a blue court" },
+    { src: "img/2026-12-04-order-bag-photo-01.jpg", alt: "Mini twin keychains hanging from a tennis backpack on court" },
+  ];
   function drawMedia() {
-    const p = product();
-    const pics = [...(p?.images?.length ? p.images : [p?.img]).filter(Boolean).map(src => ({ src, alt: "A finished MINI TWIN custom keychain" })),
-                  ...SHOWCASE.map(s => ({ src: (s.images?.[0] || s.img), alt: `${s.name}, a MINI TWIN we've made` })).filter(x => x.src)].slice(0, 8);
-    if (!pics.length) return;
+    const pics = ORDER_PHOTOS;
     const main = $("order-main-img");
     const show = i => { main.src = pics[i].src; main.alt = pics[i].alt; $("order-thumbs").querySelectorAll("button").forEach((b, k) => b.setAttribute("aria-current", k === i)); };
-    $("order-thumbs").innerHTML = pics.length > 1 ? pics.map((x, i) => `<button type="button" data-i="${i}" aria-label="Show photo ${i + 1}"><img src="${esc(x.src)}" alt="" loading="lazy"></button>`).join("") : "";
+    $("order-thumbs").innerHTML = pics.map((x, i) => `<button type="button" data-i="${i}" aria-label="Show photo ${i + 1} of ${pics.length}"><img src="${esc(x.src)}" alt="" loading="lazy"></button>`).join("");
     $("order-thumbs").onclick = e => { const b = e.target.closest("button[data-i]"); if (b) show(+b.dataset.i); };
     show(0);
   }
