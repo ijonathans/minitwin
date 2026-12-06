@@ -31,9 +31,9 @@ const Cart = {
   save() { localStorage.setItem(this.key, JSON.stringify(this.items)); this.render(); },
   add(id, opts = {}, qty = 1) {
     const p = PRODUCTS.find(x => x.id === id); if (!p) return;
-    const o = { strings: opts.strings || VARIANTS.strings[0], grip_brand: opts.grip_brand || VARIANTS.gripBrand[0] || null,
+    const o = { racquet: (opts.racquet || "").trim().slice(0, 100) || null, strings: opts.strings || VARIANTS.strings[0], grip_brand: opts.grip_brand || VARIANTS.gripBrand[0] || null,
                 grip: opts.grip || VARIANTS.grip[0], finish: opts.finish || "Standard" };
-    const key = `${id}|${o.strings}|${o.grip_brand}|${o.grip}|${o.finish}`;
+    const key = `${id}|${o.racquet || ""}|${o.strings}|${o.grip_brand}|${o.grip}|${o.finish}`;
     if (p.requiresPhoto) { // each add = its own line + racquet photo; use + on that line for identical twins of the same racquet
       this.items.push({ key: `${key}|${uid()}`, id, opts: o, qty });
       this.save(); toast(`${p.name} added. Use + for more of the same racquet, or add it again for a different racquet.`);
@@ -63,9 +63,9 @@ const Cart = {
     if (this.items.length < before) toast("Some cart items are no longer available and were removed");
     this.save();
   },
-  // "Strings: Red · Grip: Wilson Pro Overgrip, White" (HTML-escaped)
+  // "Racquet: 2024 Blade 98 · Strings: Red · Grip: Wilson Pro Overgrip, White" (HTML-escaped)
   describe(o) {
-    return escH(`Strings: ${showOpt(o.strings)} · Grip: ${o.grip_brand ? `${showOpt(o.grip_brand)}, ` : ""}${showOpt(o.grip)}`
+    return escH(`${o.racquet ? `Racquet: ${o.racquet} · ` : ""}Strings: ${showOpt(o.strings)} · Grip: ${o.grip_brand ? `${showOpt(o.grip_brand)}, ` : ""}${showOpt(o.grip)}`
       + (o.finish && o.finish !== "Standard" ? ` · ${o.finish}` : ""));
   },
   needsPhoto(l) { return !!PRODUCTS.find(x => x.id === l.id)?.requiresPhoto; },

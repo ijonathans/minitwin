@@ -22,8 +22,8 @@ const PRODUCTS = [
   { id: "head-speed",          brand: "Spin",    name: "Crimson Square-Head Spin 2026", price: 25, img: "img/p6.jpg", featured: true },
   { id: "head-radical",        brand: "Power",   name: "Espresso Square-Head Power 2026", price: 25, img: "img/p7.jpg" },
   { id: "yonex-ezone",         brand: "Power",   name: "Mint Power 2024",               price: 25, img: "img/twins-1.jpg" },
-  { id: "custom-twin",         brand: "Custom",  name: "Your Racquet, Custom Twin", price: 25, img: "img/p8.jpg", featured: true,
-    requiresPhoto: true, note: "Upload a photo of your racquet at checkout." },
+  { id: "custom-twin",         brand: "Custom",  name: "Custom Mini Racquet", price: 25, img: "img/p8.jpg", featured: true,
+    requiresPhoto: false, note: "Tell us which racquet you want. Add a reference photo at checkout if you like." },
 ];
 // Fallback: everything except the Custom Twin is an example photo.
 SHOWCASE.push(...PRODUCTS.filter(p => p.id !== "custom-twin"));

@@ -417,6 +417,7 @@ function giftItemHTML(c, n) {
   return `<fieldset class="gift-item"><legend>Twin ${n}</legend><div class="gift-grid">
     <label class="fld wide">Product<select name="product_id">${c.products.map(p => `<option value="${esc(p.id)}" data-photo="${p.requires_photo ? 1 : 0}">${esc(p.name)} · ${usd(p.price_cents)}</option>`).join("")}</select></label>
     <label class="fld">Qty<input name="qty" type="number" min="1" max="20" value="1"></label>
+    <label class="fld wide">Which racquet<input name="racquet" maxlength="100" placeholder="e.g. 2024 Blade 98 in green"></label>
     ${pickerHTML("strings", "Strings", c.strings)}
     ${pickerHTML("grip_brand", "Grip brand", c.grip_brand, { optional: true })}
     ${pickerHTML("grip", "Grip", c.grip)}
@@ -482,7 +483,7 @@ async function openGiftForm(influencerId = "") {
     e.preventDefault();
     const val = (fs, n) => { const v = fs.querySelector(`[name="${n}"]`).value; if (v !== OTHER) return v; const t = fs.querySelector(`[name="${n}_other"]`).value.trim(); return t ? `Other: ${t}` : ""; };
     const lines = [...items.children].map(fs => ({ fs,
-      product_id: fs.querySelector('[name="product_id"]').value, qty: Number(fs.querySelector('[name="qty"]').value),
+      product_id: fs.querySelector('[name="product_id"]').value, qty: Number(fs.querySelector('[name="qty"]').value), racquet: fs.querySelector('[name="racquet"]').value.trim(),
       strings: val(fs, "strings"), grip_brand: val(fs, "grip_brand") || null, grip: val(fs, "grip"), finish: fs.querySelector('[name="finish"]').value,
       file: fs.querySelector('[name="photo"]').files[0] || null, needsPhoto: fs.querySelector('[name="product_id"]').selectedOptions[0]?.dataset.photo === "1" }));
     const f = Object.fromEntries(new FormData(form));
@@ -500,7 +501,7 @@ async function openGiftForm(influencerId = "") {
     const { data, error } = await sb.functions.invoke("create-gift-order", { body: {
       influencer_id: f.influencer_id, notes: f.notes, gift_cost_cents: cost,
       customer: { name: f.name, email: f.email, phone: f.phone, line1: f.line1, line2: f.line2, city: f.city, state: f.state, postal_code: f.postal_code },
-      items: lines.map((l, i) => ({ product_id: l.product_id, qty: l.qty, strings: l.strings, grip_brand: l.grip_brand, grip: l.grip, finish: l.finish, photo: blobs[i] ? { type: "image/jpeg" } : undefined })),
+      items: lines.map((l, i) => ({ product_id: l.product_id, racquet: l.racquet || null, qty: l.qty, strings: l.strings, grip_brand: l.grip_brand, grip: l.grip, finish: l.finish, photo: blobs[i] ? { type: "image/jpeg" } : undefined })),
     } });
     let msg = data?.error;
     if (error && !msg) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }

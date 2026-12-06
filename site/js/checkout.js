@@ -1,4 +1,4 @@
-// Checkout: collects notes + racquet photos, creates the order server-side, then redirects to Stripe.
+// Checkout: collects notes + reference photos (optional unless a product needs one), creates the order server-side, then redirects to Stripe.
 const MAX_PHOTO_MB = 10;
 const EXT_TYPES = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif" };
 const photos = new Map(); // cart line key -> File
@@ -47,16 +47,17 @@ function renderSummary() {
 let photoKeys = "";
 function renderPhotoFields() {
   const wrap = document.getElementById("photo-fields");
-  const need = Cart.items.filter(l => Cart.needsPhoto(l));
+  const need = Cart.items.filter(l => Cart.needsPhoto(l) || l.opts.racquet || PRODUCTS.find(x => x.id === l.id)?.brand === "Custom");
   const keys = need.map(l => `${l.key}:${l.qty}`).join(",");
   if (keys === photoKeys) return; // don't wipe chosen files on unrelated cart changes
   photoKeys = keys;
   wrap.innerHTML = need.map((l, i) => {
     const p = PRODUCTS.find(x => x.id === l.id), f = photos.get(l.key);
-    return `<label>Racquet photo${need.length > 1 ? ` #${i + 1}` : ""}: ${escHTML(p.name)} <span class="muted">(${Cart.describe(l.opts)})</span>
+    const required = Cart.needsPhoto(l);
+    return `<label>${required ? "Racquet photo" : "Reference photo (optional)"}${need.length > 1 ? ` #${i + 1}` : ""}: ${escHTML(l.opts.racquet || p?.name || "")} <span class="muted">(${Cart.describe(l.opts)})</span>
       <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" data-key="${escHTML(l.key)}">
-      ${l.qty > 1 ? `<span class="line-warn">Qty ${l.qty}: we'll make ${l.qty} identical twins of this one racquet. Different racquet? Add the Custom Twin again from the shop so it gets its own photo.</span>` : ""}
-      <span class="notice" data-status="${escHTML(l.key)}">${f ? `Selected: ${escHTML(f.name)}` : `Show the full racquet so we can match the paint job, strings and grip. JPG, PNG or HEIC, up to ${MAX_PHOTO_MB} MB.`}</span></label>`;
+      ${l.qty > 1 ? `<span class="line-warn">Qty ${l.qty}: we'll make ${l.qty} identical minis of this racquet.</span>` : ""}
+      <span class="notice" data-status="${escHTML(l.key)}">${f ? `Selected: ${escHTML(f.name)}` : `${required ? "Show the full racquet" : "Any clear picture of the racquet helps, even one saved from Google or a store page"} so we can match the paint job. JPG, PNG or HEIC, up to ${MAX_PHOTO_MB} MB.`}</span></label>`;
   }).join("");
 }
 
@@ -151,7 +152,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const lines = [...Cart.items];
     const items = lines.map(l => {
       const f = photos.get(l.key);
-      return { product_id: l.id, strings: l.opts.strings, grip_brand: l.opts.grip_brand || null, grip: l.opts.grip, finish: l.opts.finish, qty: l.qty,
+      return { product_id: l.id, racquet: l.opts.racquet || null, strings: l.opts.strings, grip_brand: l.opts.grip_brand || null, grip: l.opts.grip, finish: l.opts.finish, qty: l.qty,
                photo: f ? { type: fileType(f) } : undefined };
     });
     const label = btn.textContent;

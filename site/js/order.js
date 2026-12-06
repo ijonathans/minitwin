@@ -1,5 +1,6 @@
-// Order page: the Custom Twin is the one product for sale. Example twins (products with "For sale" off) show as photos.
-// Requires products.js and cart.js loaded first. Racquet photos are uploaded at checkout (one per cart line).
+// Order page: the Custom Mini Racquet is the one product for sale. The customer types which racquet they want (any racquet,
+// not only one they own); example minis (products with "For sale" off) can be tapped to fill that in ("Make me this one").
+// Requires products.js and cart.js loaded first. Reference photos are optional and added at checkout.
 (() => {
   const OTHER = "__other";
   const $ = id => document.getElementById(id);
@@ -57,7 +58,8 @@
     $("showcase-section").hidden = !SHOWCASE.length;
     $("showcase-grid").innerHTML = SHOWCASE.map(s => `<figure class="showcase-item">
         <img src="${esc(s.images?.[0] || s.img)}" alt="${esc(s.name)}, a MINI TWIN mini racquet keychain" loading="lazy">
-        <figcaption><strong>${esc(s.name)}</strong>${s.brand ? `<span>${esc(s.brand)}</span>` : ""}</figcaption></figure>`).join("");
+        <figcaption><strong>${esc(s.name)}</strong>${s.brand ? `<span>${esc(s.brand)}</span>` : ""}</figcaption>
+        <button type="button" class="btn btn-sm btn-ghost make-this" data-name="${esc(s.name)}">Make me this one</button></figure>`).join("");
   }
   const drawAll = () => { drawForm(); drawMedia(); drawShowcase(); };
 
@@ -68,6 +70,15 @@
       if (e.target.tagName === "SELECT") { syncOther(e.target); if (e.target.value === OTHER) $("order-fields").querySelector(`[name="${e.target.name}_other"]`)?.focus(); }
       price();
     });
+    // "Make me this one": fill the racquet box with the example's name and jump back up to the form.
+    $("showcase-grid").addEventListener("click", e => {
+      const b = e.target.closest(".make-this"); if (!b) return;
+      $("order-racquet").value = `Like your "${b.dataset.name}" example`;
+      $("order-racquet").removeAttribute("aria-invalid");
+      $("order-form").scrollIntoView({ behavior: "smooth", block: "start" });
+      setTimeout(() => $("order-racquet").focus({ preventScroll: true }), 400);
+      toast(`${b.dataset.name} picked. Choose strings and grip, then add to cart.`);
+    });
     document.querySelector(".order-qty").addEventListener("click", e => {
       const b = e.target.closest("[data-oq]"); if (!b) return;
       qty = Math.min(20, Math.max(1, qty + Number(b.dataset.oq))); price();
@@ -75,7 +86,9 @@
     $("order-form").addEventListener("submit", e => {
       e.preventDefault();
       const p = product(); if (!p) return toast("Please refresh the page and try again");
-      const o = {}; let missing = null;
+      const racquet = $("order-racquet").value.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 100);
+      if (racquet.length < 2) { $("order-racquet").setAttribute("aria-invalid", "true"); toast("Tell us which racquet you want"); $("order-racquet").focus(); return; }
+      const o = { racquet }; let missing = null;
       $("order-fields").querySelectorAll("select").forEach(s => {
         if (s.value !== OTHER) { o[s.name] = s.value || null; return; }
         const box = $("order-fields").querySelector(`[name="${s.name}_other"]`), t = clean(box.value);
@@ -84,7 +97,7 @@
       if (missing) { toast("Please type your color or brand in the box"); missing.focus(); return; }
       if (o.grip_brand === null) delete o.grip_brand;
       Cart.add(p.id, o, qty);
-      qty = 1; price();
+      qty = 1; price(); $("order-racquet").value = "";
       openDrawer(true);
     });
   });

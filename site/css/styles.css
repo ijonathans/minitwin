@@ -432,3 +432,8 @@ details[open] summary::after { transform: rotate(45deg); }
 .showcase-item figcaption { display: flex; justify-content: space-between; gap: .5rem; margin-top: .5rem; font-size: .9rem; }
 .showcase-item figcaption span { font: 700 .72rem var(--serif); letter-spacing: .12em; color: var(--clay); text-transform: uppercase; }
 @media (max-width: 899px) { .order-card { position: static; } }
+.order-racquet { display: grid; gap: .35rem; font-size: .9rem; font-weight: 600; }
+.order-racquet input { width: 100%; font-size: 1rem; padding: .75rem .9rem; }
+.order-racquet input[aria-invalid="true"] { border-color: var(--clay); outline: 2px solid rgba(176, 74, 49, .25); }
+.order-racquet .notice { font-weight: 400; }
+.showcase-item .make-this { margin-top: .5rem; width: 100%; justify-content: center; }

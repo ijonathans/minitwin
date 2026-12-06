@@ -1,6 +1,6 @@
 // POST (admin only: "+ Gifted order" in Admin → Orders)
 // { influencer_id, customer: { email, name, phone?, line1, line2?, city, state, postal_code },
-//   items: [{ product_id, strings, grip, grip_brand?, finish, qty, photo?: { type } }], notes?, gift_cost_cents? }
+//   items: [{ product_id, racquet?, strings, grip, grip_brand?, finish, qty, photo?: { type } }], notes?, gift_cost_cents? }
 // Creates a free order for an influencer: no Stripe, no receipt email. Prices come from the database and the
 // full retail value is recorded as the discount, so the total is $0. Status "paid" (shows in To do), paid_at stays
 // empty so gifts never count as revenue. Returns { order_id, order_number, uploads: [{ index, path, token }] }.
@@ -79,7 +79,8 @@ Deno.serve(async (req) => {
     if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY) return json({ error: `Twin ${i + 1}: quantity must be 1 to ${MAX_QTY}.` }, 400, h);
     const photoExt = it?.photo ? PHOTO_TYPES[it.photo.type] : undefined;
     if (it?.photo && !photoExt) return json({ error: "Photo must be JPG, PNG, WEBP or HEIC." }, 400, h);
-    lines.push({ p, strings: s.label, grip: g.label, grip_brand: gb?.label ?? null, finish: f.label, qty, unit: p.price_cents + f.extra_cents, photoExt });
+    const racquet = typeof it?.racquet === "string" ? it.racquet.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 100) : "";
+    lines.push({ p, racquet, strings: s.label, grip: g.label, grip_brand: gb?.label ?? null, finish: f.label, qty, unit: p.price_cents + f.extra_cents, photoExt });
   }
   const subtotal = lines.reduce((n, l) => n + l.unit * l.qty, 0);
 
@@ -91,7 +92,7 @@ Deno.serve(async (req) => {
   if (oErr || !order) { console.error(oErr); return json({ error: "Could not create the order." }, 500, h); }
 
   const rows = lines.map((l, i) => ({
-    order_id: order.id, product_id: l.p.id, product_name: l.p.name, strings: l.strings, grip: l.grip, grip_brand: l.grip_brand, finish: l.finish,
+    order_id: order.id, product_id: l.p.id, product_name: l.racquet ? `${l.p.name}: ${l.racquet}` : l.p.name, racquet: l.racquet || null, strings: l.strings, grip: l.grip, grip_brand: l.grip_brand, finish: l.finish,
     unit_price_cents: l.unit, qty: l.qty, photo_path: l.photoExt ? `orders/${order.id}/item-${i + 1}.${l.photoExt}` : null,
   }));
   const { error: iErr } = await db.from("order_items").insert(rows);

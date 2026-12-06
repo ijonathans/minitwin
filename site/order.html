@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Design your twin · MINI TWIN</title>
-<meta name="description" content="Order a handmade mini keychain copy of your own tennis racquet: frame colors, string pattern and grip matched from your photo.">
+<title>Order a custom mini racquet · MINI TWIN</title>
+<meta name="description" content="Any tennis racquet, made mini. Pick the racquet you love, choose your strings and grip, and we hand-make a mini keychain version for $25.">
 <link rel="icon" href="img/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700&family=Courgette&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -21,8 +21,8 @@
 </div></header>
 <main>
 <section class="page-head"><div class="container">
-  <h1>Design your twin</h1>
-  <p class="muted">Every MINI TWIN is a handmade copy of <em>your</em> racquet: frame colors, string pattern and grip. Tell us your setup here, upload a photo at checkout, and we build it.</p>
+  <h1>Design your mini</h1>
+  <p class="muted">Any racquet you love: the one in your bag, or the one on your wish list. Tell us which racquet, pick your strings and grip, and we hand-make it mini for $25.</p>
 </div></section>
 
 <section class="section" style="padding-top:2.5rem"><div class="container order-layout">
@@ -32,32 +32,35 @@
   </div>
 
   <form class="order-card" id="order-form" novalidate>
-    <span class="card-brand">Custom twin</span>
-    <h2 class="order-title" id="order-title">Your Racquet, Custom Twin</h2>
+    <span class="card-brand">Any racquet</span>
+    <h2 class="order-title" id="order-title">Custom Mini Racquet</h2>
     <div class="order-price"><span id="order-price">$25.00</span><span class="muted">each, handmade · free US shipping over $<span class="free-over">60</span></span></div>
+    <label class="order-racquet">Which racquet?
+      <input name="racquet" id="order-racquet" maxlength="100" autocomplete="off" required placeholder="e.g. 2024 Blade 98 in green, or the red Pure Aero">
+      <span class="notice">Your own racquet or the one you wish you had. Model, year and color help us get it right.</span></label>
     <div class="variants order-fields" id="order-fields"></div>
-    <div class="order-qty"><span class="order-label">How many of this racquet?</span>
+    <div class="order-qty"><span class="order-label">How many?</span>
       <div class="qty"><button type="button" data-oq="-1" aria-label="One fewer">−</button><span id="order-qty" aria-live="polite">1</span><button type="button" data-oq="1" aria-label="One more">+</button></div></div>
     <div class="order-photo-note">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>
-      <span><strong>You'll upload a photo of your racquet at checkout.</strong> A clear shot of the whole frame works best. We match the paint, strings and grip from it.</span>
+      <span><strong>Got a picture? Add it at checkout (optional).</strong> A photo of your racquet or one saved from Google helps us match the paint job.</span>
     </div>
     <button class="btn order-add" id="order-add">Add to cart</button>
-    <p class="notice">Different racquets (a team, family or club)? Add each one separately so we get a photo of every racquet.</p>
+    <p class="notice">Ordering several different racquets (a team, family or club)? Add each one separately.</p>
   </form>
 </div></section>
 
 <section class="section section-alt"><div class="container">
   <h2>How it works</h2>
   <ol class="steps">
-    <li><strong>Tell us your setup</strong><span>String color, overgrip brand and color. Not listed? Pick "Other" and type it.</span></li>
-    <li><strong>Send a photo</strong><span>Upload your racquet pic at checkout. Add notes like grommet color or string pattern.</span></li>
-    <li><strong>We make it by hand</strong><span>Built and checked side by side with your photo, then shipped with tracking.</span></li>
+    <li><strong>Pick any racquet</strong><span>Yours, a friend's, or your dream frame. Type the model, or tap one of the examples below.</span></li>
+    <li><strong>Choose strings &amp; grip</strong><span>String color, overgrip brand and color. Not listed? Pick "Other" and type it. Add a photo at checkout if you have one.</span></li>
+    <li><strong>We make it by hand</strong><span>Built one at a time, checked against the real racquet, then shipped with tracking. $25 each.</span></li>
   </ol>
 </div></section>
 
 <section class="section" id="showcase-section" hidden><div class="container">
-  <div class="section-head"><div><h2>Twins we've made</h2><p class="muted">A few past builds. Yours will match your own racquet.</p></div>
+  <div class="section-head"><div><h2>Minis we've made</h2><p class="muted">Like one? Tap "Make me this one" and change the strings or grip if you want.</p></div>
     <a href="gallery.html" class="btn btn-link">See the gallery →</a></div>
   <div class="showcase-grid" id="showcase-grid"></div>
 </div></section>

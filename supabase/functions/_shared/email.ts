@@ -88,11 +88,11 @@ const signText = (site: string) => `Thanks,\nJonathan\nMINI TWIN | ${host(site)}
 export function orderConfirmation(order: any, items: any[], site: string) {
   const first = firstName(order.customer_name), n = label(order.order_number);
   const body = `${h1(first ? `Thanks, ${esc(first)}!` : "Thanks for your order!")}
-    ${p(`Order <strong>${n}</strong> is confirmed and paid. Your twin is next in line at the workshop: we match the frame colors, string pattern and grip to your racquet, then email you tracking as soon as it ships.`)}
+    ${p(`Order <strong>${n}</strong> is confirmed and paid. Your mini is next in line at the workshop: we build it by hand to match the racquet, strings and grip you picked, then email you tracking as soon as it ships.`)}
     ${h2("Your order")}${itemsTable(items, { prices: true, order })}
     ${h2("Shipping to")}${p(addressLines(order).map(esc).join("<br>"))}
     ${box(`<div style="font-weight:bold;color:${C.green};margin-bottom:4px">What happens next</div>
-      <div style="font-size:14px;color:${C.ink}">1. We build and hand-finish your twin.<br>2. You get an email with tracking (and a photo) when it ships.<br>3. Clip it on your bag and tag <a href="${INSTAGRAM}" style="color:${C.green};font-weight:bold">@minitwin.co</a>.</div>`)}`;
+      <div style="font-size:14px;color:${C.ink}">1. We build and hand-finish your mini racquet.<br>2. You get an email with tracking (and a photo) when it ships.<br>3. Clip it on your bag and tag <a href="${INSTAGRAM}" style="color:${C.green};font-weight:bold">@minitwin.co</a>.</div>`)}`;
   const text = `${first ? `Thanks, ${first}!` : "Thanks for your order!"}
 
 Order ${n} is confirmed and paid. We'll email you tracking as soon as your twin ships.
@@ -148,7 +148,7 @@ export function paymentReminder(order: any, items: any[], site: string, payUrl: 
     ${p("Looks like you left a Mini Twin order in your cart. It's saved just as you picked it, whenever you're ready:")}
     ${box(`${itemsTable(items)}<div style="padding-top:10px;font-weight:bold;color:${C.green}">Total ${usd(order.total_cents)}<span style="font-weight:normal;color:${C.soft}">${order.shipping_cents ? " incl. shipping" : " · free shipping"}</span></div>
       ${button(payUrl, "Complete my order")}`)}
-    ${p("Each one is custom-built to match your racquet's colors, strings and grip. Make sure to let us know what kind of overgrip and string you have!")}
+    ${p("Each one is handmade to match the racquet you picked, with your strings and grip. Want a different racquet or color? Just reply and tell us.")}
     ${p("If you have any questions before ordering, just reply to this email.")}
     ${sign}`;
   const text = `${first ? `Hi ${first},` : "Hi there,"}
@@ -159,7 +159,7 @@ Total ${usd(order.total_cents)}
 
 Complete my order: ${payUrl}
 
-Each one is custom-built to match your racquet's colors, strings and grip. Make sure to let us know what kind of overgrip and string you have!
+Each one is handmade to match the racquet you picked, with your strings and grip. Want a different racquet or color? Just reply and tell us.
 
 If you have any questions before ordering, just reply to this email.
 

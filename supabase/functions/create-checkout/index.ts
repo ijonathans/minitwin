@@ -1,4 +1,5 @@
-// POST { items: [{ product_id, strings, grip, grip_brand?, finish, qty, photo?: { type } }], notes?,
+// POST { items: [{ product_id, racquet?, strings, grip, grip_brand?, finish, qty, photo?: { type } }], notes?,
+//        (racquet = which racquet the customer wants made mini, free text, asked for on the Order page)
 //        (strings / grip / grip_brand may be "Other: <text>" when the customer typed their own)
 //        customer?: { email, name, phone, line1, line2?, city, state, postal_code },
 //        store?: "<partner shop slug from its QR code>", discount_code?: "TWIN-XXXXX" }
@@ -27,6 +28,7 @@ const customOpt = (v: unknown) => {
   return t ? { label: `Other: ${t}`, extra_cents: 0 } : undefined;
 };
 const show = (v: string) => v.startsWith("Other: ") ? `${v.slice(7)} (custom)` : v;
+const cleanRacquet = (v: unknown) => typeof v === "string" ? v.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 100) : "";
 
 const normCode = (v: unknown) => typeof v === "string" ? v.trim().toUpperCase().replace(/\s+/g, "") : "";
 
@@ -138,7 +140,9 @@ Deno.serve(async (req) => {
     const photoExt = it?.photo ? PHOTO_TYPES[it.photo.type] : undefined;
     if (it?.photo && !photoExt) return json({ error: "Photo must be JPG, PNG, WEBP or HEIC." }, 400, h);
     if (p.requires_photo && !photoExt) return json({ error: `Please add a racquet photo for "${p.name}".` }, 400, h);
-    lines.push({ p, strings: s.label, grip: g.label, grip_brand: gb?.label ?? null, finish: f.label, qty, unit: p.price_cents + f.extra_cents, photoExt });
+    const racquet = cleanRacquet(it?.racquet);
+    // (The order page asks for the racquet; older carts without one still go through and can be sorted out from the notes/photo.)
+    lines.push({ p, racquet, strings: s.label, grip: g.label, grip_brand: gb?.label ?? null, finish: f.label, qty, unit: p.price_cents + f.extra_cents, photoExt });
   }
 
   // Minimum twins for promo codes (checked against the validated cart).
@@ -168,7 +172,7 @@ Deno.serve(async (req) => {
 
   // 2) Items (+ photo paths)
   const rows = lines.map((l, i) => ({
-    order_id: order.id, product_id: l.p.id, product_name: l.p.name, strings: l.strings, grip: l.grip, grip_brand: l.grip_brand, finish: l.finish,
+    order_id: order.id, product_id: l.p.id, product_name: l.racquet ? `${l.p.name}: ${l.racquet}` : l.p.name, racquet: l.racquet || null, strings: l.strings, grip: l.grip, grip_brand: l.grip_brand, finish: l.finish,
     unit_price_cents: l.unit, qty: l.qty,
     photo_path: l.photoExt ? `orders/${order.id}/item-${i + 1}.${l.photoExt}` : null,
   }));
@@ -222,7 +226,7 @@ Deno.serve(async (req) => {
           currency: "usd",
           unit_amount: l.paid,
           product_data: {
-            name: l.p.name,
+            name: l.racquet ? `${l.p.name}: ${l.racquet}` : l.p.name,
             description: `Strings: ${show(l.strings)} · Grip: ${l.grip_brand ? `${show(l.grip_brand)}, ` : ""}${show(l.grip)}${l.finish !== "Standard" ? ` · ${l.finish}` : ""}`
               + (discount ? ` · ${discount.percent}% off with code ${discount.code}` : ""),
             images: absImg(l.p.img),
