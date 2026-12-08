@@ -376,7 +376,7 @@ details[open] summary::after { transform: rotate(45deg); }
 .hero-bg img { width: 100%; height: 100%; object-fit: cover; object-position: var(--pos, 50% 50%); border-radius: 0; max-height: none; }
 .hero-bg::after { content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(90deg, rgba(14, 38, 27, .9) 0%, rgba(14, 38, 27, .72) 32%, rgba(14, 38, 27, .22) 58%, rgba(14, 38, 27, 0) 82%); }
-.hero-slides .container { display: flex; align-items: center; min-height: clamp(560px, calc(100svh - 68px), 1600px); padding: clamp(3rem, 8vw, 5.5rem) 0; }
+.hero-slides .container { display: flex; align-items: center; min-height: clamp(560px, calc(100svh - 68px - var(--promo-h, 0px)), 1600px); padding: clamp(3rem, 8vw, 5.5rem) 0; }
 .hero-slides .hero-copy { max-width: 540px; }
 .hero-slides .eyebrow { color: var(--ball); }
 .hero-slides h1 { color: var(--chalk); text-shadow: 0 2px 18px rgba(0, 0, 0, .28); }
@@ -565,3 +565,48 @@ details[open] summary::after { transform: rotate(45deg); }
 .store-grid { row-gap: clamp(1.25rem, 3vw, 2.25rem); }
 @media (max-width: 599px) { .store-btn { padding: .6rem .5rem; font-size: .85rem; } .store-name { font-size: .95rem; } }
 @media (pointer: coarse) { .store-btn { min-height: 44px; display: inline-flex; align-items: center; } }
+
+/* Product page swatches (2026-12-08): string and grip colors as real-color dots */
+.sw-group { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: .6rem; }
+.sw-group legend { font-size: .85rem; font-weight: 500; color: var(--ink-soft); padding: 0; margin-bottom: .6rem; }
+.sw-pick { color: var(--green); font-weight: 600; }
+.sw-row { display: flex; flex-wrap: wrap; gap: .5rem .55rem; align-items: center; }
+.sw { position: relative; cursor: pointer; display: inline-flex; align-items: center; gap: .4rem; }
+.sw input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.sw-dot { width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center; background: var(--surface);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .16); outline: 2px solid transparent; outline-offset: 3px; transition: outline-color .15s, transform .15s; }
+.sw:hover .sw-dot { transform: scale(1.07); }
+.sw input:checked + .sw-dot, .sw input:checked + .sw-text { outline: 2px solid var(--green); outline-offset: 3px; }
+.sw input:focus-visible + .sw-dot, .sw input:focus-visible + .sw-text { outline: 2px solid var(--clay); outline-offset: 3px; }
+/* Transparent string: checkerboard seen through a clear, glossy dot */
+.sw-clear .sw-dot { background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .85) 0 18%, rgba(255, 255, 255, .25) 19% 100%),
+  repeating-conic-gradient(#ddd7cb 0% 25%, #ffffff 0% 50%) 50% / 10px 10px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .28); }
+/* Colors with no swatch code set: a small text chip */
+.sw-text { display: inline-block; padding: .4rem .75rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: .85rem; outline: 2px solid transparent; }
+/* "Other": dashed + chip */
+.sw-other .sw-dot { background: transparent; box-shadow: inset 0 0 0 1.5px #b9b19f; font: 600 1.15rem/1 var(--sans); color: var(--ink-soft); }
+.sw-other-text { font-size: .85rem; color: var(--ink-soft); }
+.sw-group .other-input { max-width: 22rem; }
+@media (pointer: coarse) { .sw-dot { width: 40px; height: 40px; } .sw { min-height: 44px; } }
+/* (the order-form label style is a grid; keep swatches inline) */
+.sw-row .sw { display: inline-flex; align-items: center; gap: .4rem; font-size: inherit; white-space: nowrap; }
+
+/* Deal bar (2026-12-08): scrolling strip above the header on every customer page */
+:root { --promo-h: 36px; }
+.promo-bar { background: var(--clay); color: var(--chalk); overflow: hidden; height: var(--promo-h); font: 600 .82rem/1 var(--sans); letter-spacing: .02em; }
+.promo-track { display: flex; width: max-content; height: 100%; animation: promo-scroll 70s linear infinite; }
+.promo-group { display: flex; }
+.promo-item { display: inline-flex; align-items: center; gap: .55rem; padding: 0 2.25rem; white-space: nowrap; color: inherit; text-decoration: none; }
+.promo-item:hover .promo-text { text-decoration: underline; text-underline-offset: 3px; }
+.promo-item svg { flex: none; opacity: .9; }
+.promo-bar:hover .promo-track, .promo-track:focus-within { animation-play-state: paused; }
+.promo-item:focus-visible { outline: 2px solid var(--chalk); outline-offset: -4px; }
+@keyframes promo-scroll { to { transform: translateX(-50%); } }
+/* Visitors who turn off motion get one still, centered message */
+@media (prefers-reduced-motion: reduce) {
+  .promo-track { animation: none; width: 100%; justify-content: center; }
+  .promo-group + .promo-group, .promo-group .promo-item:nth-child(n+3) { display: none; }
+  .promo-item { padding: 0 1rem; }
+}
+/* On narrow phones with motion off, show only the deal */
+@media (prefers-reduced-motion: reduce) and (max-width: 600px) { .promo-group .promo-item:nth-child(n+2) { display: none; } }

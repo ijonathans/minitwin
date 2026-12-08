@@ -42,11 +42,12 @@
   <datalist id="brand-list"></datalist>
 
   <h2>Options</h2>
-  <p class="muted" style="margin-bottom:1rem">String colors, grip brands, grip colors and finishes customers can choose. Each grip color belongs to one grip brand, or to All brands (shown for every brand). Customers can also pick "Other" and type their own string color, grip brand or grip color. Finishes can add to the price. The default "Standard" finish is built in and always free.</p>
+  <p class="muted" style="margin-bottom:1rem">String colors, grip brands, grip colors and finishes customers can choose. Each grip color belongs to one grip brand, or to All brands (shown for every brand). String and grip colors show as color swatches on the product page: set each one's Swatch color (use "clear" for a transparent string, or two codes like #1c1c1c,#dff21f for a two-tone grip). Customers can also pick "Other" and type their own string color, grip brand or grip color. Finishes can add to the price. The default "Standard" finish is built in and always free.</p>
   <div class="opt-list" id="o-rows"></div>
   <form class="card-box inline-form" id="add-option" style="margin-top:1rem">
     <label class="fld">Type<select name="kind"><option value="strings">Strings</option><option value="grip_brand">Grip brand</option><option value="grip">Grip color</option><option value="finish">Finish</option></select></label>
     <label class="fld" id="add-brand" hidden>Brand<select name="brand"><option value="">All brands</option></select></label>
+    <label class="fld" id="add-hex">Swatch<span class="hex-wrap"><input type="color" class="hex-pick" value="#ffffff" aria-label="Swatch color"><input name="hex" class="hex-text" placeholder="#rrggbb" maxlength="15" aria-label="Swatch code"></span></label>
     <label class="fld">Label<input name="label" required placeholder="e.g. Green"></label>
     <label class="fld">Extra ($)<input name="extra" type="number" min="0" step="0.01" inputmode="decimal" value="0"></label>
     <button class="btn btn-sm btn-green">Add option</button>
@@ -145,6 +146,11 @@ async function loadProducts() {
   restoreDirty("#p-rows", keep);
 }
 
+// Swatch color for string / grip colors: a color picker plus the code it writes ("#rrggbb"; also accepts "#a,#b" two-tone or "clear").
+const firstHex = h => (String(h || "").match(/^#[0-9a-f]{6}/i) || ["#ffffff"])[0];
+const hexFields = (hex, label = "") => `<input type="color" class="hex-pick" value="${firstHex(hex)}" title="Pick the swatch color" aria-label="Swatch color${label ? ` for ${esc(label)}` : ""}"><input name="hex" class="hex-text" value="${esc(hex || "")}" placeholder="#rrggbb" maxlength="15" title="Swatch: #rrggbb, two colors like #1c1c1c,#dff21f, or clear (transparent)" aria-label="Swatch code">`;
+const HEX_OK = /^(#[0-9a-f]{6}(,#[0-9a-f]{6})?|clear)$/i;
+
 async function loadOptions() {
   const { data, error } = await sb.from("product_options").select("*").order("kind").order("sort");
   if (error) return toast(error.message);
@@ -156,7 +162,7 @@ async function loadOptions() {
   $("#add-brand select").innerHTML = `<option value="">All brands</option>${brands.map(b => `<option>${esc(b)}</option>`).join("")}`;
   $("#o-rows").innerHTML = data.filter(o => !(o.kind === "finish" && o.label === "Standard")).map(o => `<div class="opt" data-id="${o.id}" data-kind="${esc(o.kind)}" data-old="${esc(o.label)}">
     <span class="badge opt-kind">${esc({ strings: "strings", grip: "grip color", grip_brand: "grip brand", finish: "finish" }[o.kind] || o.kind)}</span>
-    <label class="fld opt-label">Label<input name="label" value="${esc(o.label)}"></label>
+    <label class="fld opt-label">Label<span class="hex-wrap"><input name="label" value="${esc(o.label)}">${o.kind === "strings" || o.kind === "grip" ? hexFields(o.hex, o.label) : ""}</span></label>
     ${o.kind === "grip" ? brandSel(o.brand) : `<label class="fld opt-extra">Extra ($)<input name="extra" type="number" min="0" step="0.01" inputmode="decimal" value="${(o.extra_cents / 100).toFixed(2)}" ${o.kind === "finish" ? "" : "disabled title='Only finishes change the price'"}></label>`}
     <label class="fld opt-sort">Order<input name="sort" type="number" inputmode="numeric" value="${o.sort}"></label>
     <label class="check opt-active"><input name="active" type="checkbox" ${o.active ? "checked" : ""}> Visible</label>
@@ -265,9 +271,12 @@ requireAdmin().then(() => {
       } else if (row.matches(".opt")) {
         if (!val(row, "label").trim()) { errors.push("An option needs a label"); continue; }
         const label = val(row, "label").trim();
+        const hexEl = $("[name=hex]", row), hex = hexEl ? hexEl.value.trim() : null;
+        if (hex && !HEX_OK.test(hex)) { errors.push(`Swatch for "${label}" should look like #1c1c1c`); continue; }
         res = await sb.from("product_options").update({
           label, extra_cents: $("[name=extra]", row) ? cents(val(row, "extra")) : 0, sort: parseInt(val(row, "sort")) || 0, active: val(row, "active"),
           ...($("[name=brand]", row) ? { brand: val(row, "brand") || null } : {}),
+          ...(hexEl ? { hex: hex || null } : {}),
         }).eq("id", row.dataset.id);
         // Renaming a grip brand keeps its grip colors with it.
         if (!res.error && row.dataset.kind === "grip_brand" && row.dataset.old !== label) {
@@ -378,12 +387,18 @@ requireAdmin().then(() => {
     const { error } = await sb.from("product_options").insert({
       kind: f.get("kind"), label: f.get("label").trim(), extra_cents: f.get("kind") === "finish" ? cents(f.get("extra")) : 0, sort: 99,
       brand: f.get("kind") === "grip" ? (f.get("brand") || null) : null,
+      hex: ["strings", "grip"].includes(f.get("kind")) && HEX_OK.test((f.get("hex") || "").trim()) ? f.get("hex").trim() : null,
     });
     if (error) return toast(error.code === "23505" ? "That option already exists" : error.message);
     toast("Option added"); e.target.reset(); $("#add-brand").hidden = true; loadOptions();
   });
 
-  $("#add-option [name=kind]").addEventListener("change", e => { $("#add-brand").hidden = e.target.value !== "grip"; });
+  $("#add-option [name=kind]").addEventListener("change", e => { $("#add-brand").hidden = e.target.value !== "grip"; $("#add-hex").hidden = !["strings", "grip"].includes(e.target.value); });
+  // Color picker writes its code into the swatch box next to it (which marks the row as changed).
+  document.addEventListener("input", e => {
+    if (!e.target.matches(".hex-pick")) return;
+    const t = e.target.parentElement.querySelector(".hex-text"); if (t) { t.value = e.target.value; t.dispatchEvent(new Event("input", { bubbles: true })); }
+  });
   $("#shipping").addEventListener("submit", e => { e.preventDefault(); $("#save-all").click(); });
 });
 </script>

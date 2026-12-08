@@ -9,7 +9,12 @@ const VARIANTS = {
   gripBrand: ["Wilson Pro Overgrip", "Yonex Super Grap", "Babolat VS Original", "Tourna Grip"],
   finish: { "Standard": 0, "Gloss coat": 3, "Gift box": 6 },
   gripByBrand: {}, // { "<grip brand>": ["<color>", ...] } colors that only one brand has; VARIANTS.grip = colors for every brand
+  hex: { strings: {}, grip: {} }, // swatch colors: strings[label], grip["<brand>|<label>"] ("" brand = every brand); "#rrggbb", "#a,#b" or "clear"
 };
+// Swatch color for a string or grip color (null = none set).
+const swatchHex = (kind, label, brand) => kind === "grip"
+  ? (VARIANTS.hex.grip[`${brand || ""}|${label}`] ?? VARIANTS.hex.grip[`|${label}`] ?? null)
+  : (VARIANTS.hex.strings[label] ?? null);
 // Grip colors offered for a brand: that brand's own colors first, then the every-brand colors.
 const gripColors = brand => [...new Set([...(VARIANTS.gripByBrand[brand] || []), ...VARIANTS.grip])];
 // Product page links use the name, not the id (ids contain racquet brand names): "Red Spin 2026" -> "red-spin-2026".
@@ -66,6 +71,8 @@ const CATALOG = (async () => {
     const of = k => o.data.filter(x => x.kind === k);
     VARIANTS.strings = of("strings").map(x => x.label);
     VARIANTS.grip = of("grip").filter(x => !x.brand).map(x => x.label);
+    VARIANTS.hex = { strings: Object.fromEntries(of("strings").map(x => [x.label, x.hex || null])),
+                     grip: Object.fromEntries(of("grip").map(x => [`${x.brand || ""}|${x.label}`, x.hex || null])) };
     VARIANTS.gripByBrand = {};
     of("grip").filter(x => x.brand).forEach(x => (VARIANTS.gripByBrand[x.brand] ||= []).push(x.label));
     VARIANTS.gripBrand = of("grip_brand").map(x => x.label);

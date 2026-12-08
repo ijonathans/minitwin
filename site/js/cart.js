@@ -199,4 +199,12 @@ document.addEventListener("DOMContentLoaded", () => {
   if (landing.code && !document.getElementById("checkout-form")) toast(`Code ${landing.code} will be applied at checkout`);
 });
 
-document.addEventListener("catalog:ready", () => { Cart.prune(); Track.send("page_view"); });
+// Deal bar: "Buy N racquets, get free shipping", N worked out from the cheapest racquet and the free-shipping minimum.
+function updatePromo() {
+  const prices = PRODUCTS.map(p => p.price).filter(n => n > 0);
+  if (!prices.length) return;
+  const n = Math.max(1, Math.ceil(SHIPPING.freeOver / Math.min(...prices)));
+  const text = SHIPPING.freeOver <= 0 ? "Free shipping on every order" : `Buy ${n} racquet${n === 1 ? "" : "s"}, get free shipping`;
+  document.querySelectorAll(".promo-ship").forEach(el => { el.textContent = text; });
+}
+document.addEventListener("catalog:ready", () => { Cart.prune(); Track.send("page_view"); updatePromo(); });

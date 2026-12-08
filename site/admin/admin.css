@@ -297,3 +297,9 @@ body.has-savebar main { padding-bottom: 7rem; }
 .inf-code b { font: 700 1.25rem var(--sans); letter-spacing: .06em; word-break: break-all; }
 .inf-code small { font-size: .78rem; opacity: .8; line-height: 1.35; }
 .inf-code .btn { white-space: nowrap; }
+
+/* Swatch color next to string / grip color labels (2026-12-08) */
+.hex-wrap { display: flex; gap: .4rem; align-items: center; }
+.hex-wrap input[name=label] { flex: 1; min-width: 0; }
+.hex-pick { width: 38px; height: 38px; padding: 2px; border: 1px solid var(--chalk-2, #E6DFD1); border-radius: 8px; flex: none; background: #fff; cursor: pointer; }
+.hex-text { width: 7.5rem !important; flex: none; font-family: ui-monospace, Menlo, monospace; font-size: .85rem; }
