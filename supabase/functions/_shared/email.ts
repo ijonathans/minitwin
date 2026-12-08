@@ -188,6 +188,32 @@ ${signText(site)}`;
   return { subject: "How's your twin? - Mini Twin", html: layout({ site, preheader: "Leave a quick review: stars, a few words and a photo if you have one.", body }), text };
 }
 
+// One-tap star rating: each star opens the review form with that rating already picked (review.html?t=...&r=1..5).
+const starLinks = (reviewUrl: string) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:6px auto 0"><tr>${[1, 2, 3, 4, 5].map((n) =>
+  `<td style="padding:0 3px"><a href="${reviewUrl}&amp;r=${n}" title="${n} star${n > 1 ? "s" : ""}" style="font-size:38px;line-height:1;color:#E8B023;text-decoration:none">&#9733;</a></td>`).join("")}</tr></table>`;
+
+// Follow-up for customers who got reviewRequest but haven't reviewed yet. No discount on purpose (they already have their card code).
+export function reviewReminder(order: any, site: string, reviewUrl: string) {
+  const first = firstName(order.customer_name);
+  const body = `${h1("A quick favor?")}
+    ${p(first ? `Hi ${esc(first)},` : "Hi there,")}
+    ${p("Just a gentle nudge in case my last email got buried. If you have a minute, a quick review of your Mini Twin would be much appreciated. Every review really helps a small, independent maker like me.")}
+    ${box(`<div style="text-align:center"><div style="font-size:15px;font-weight:bold;color:${C.green}">How would you rate it?</div>${starLinks(reviewUrl)}
+      <div style="font-size:13px;color:${C.soft};margin-top:10px">Tap a star to start. A few words or a photo is a bonus, not a must.</div></div>`)}
+    ${p("Something not quite right with it? Just reply to this email and tell me. I read every message.", `font-size:14px;color:${C.soft}`)}
+    ${sign}`;
+  const text = `${first ? `Hi ${first},` : "Hi there,"}
+
+Just a gentle nudge in case my last email got buried. If you have a minute, a quick review of your Mini Twin would be much appreciated. Every review really helps a small, independent maker like me.
+
+Rate it here (takes about 20 seconds): ${reviewUrl}
+
+Something not quite right with it? Just reply to this email and tell me. I read every message.
+
+${signText(site)}`;
+  return { subject: "A quick favor? - Mini Twin", html: layout({ site, preheader: "Tap a star to rate your Mini Twin. It takes about 20 seconds.", body }), text };
+}
+
 // ---------- emails to you (admin) ----------
 export function adminNewOrder(order: any, items: any[], site: string) {
   const n = label(order.order_number);

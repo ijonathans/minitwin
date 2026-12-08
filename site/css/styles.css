@@ -376,7 +376,7 @@ details[open] summary::after { transform: rotate(45deg); }
 .hero-bg img { width: 100%; height: 100%; object-fit: cover; object-position: var(--pos, 50% 50%); border-radius: 0; max-height: none; }
 .hero-bg::after { content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(90deg, rgba(14, 38, 27, .9) 0%, rgba(14, 38, 27, .72) 32%, rgba(14, 38, 27, .22) 58%, rgba(14, 38, 27, 0) 82%); }
-.hero-slides .container { display: flex; align-items: center; min-height: clamp(600px, calc(100svh - 70px), 1000px); padding: clamp(3rem, 8vw, 5.5rem) 0; }
+.hero-slides .container { display: flex; align-items: center; min-height: clamp(560px, calc(100svh - 68px), 1600px); padding: clamp(3rem, 8vw, 5.5rem) 0; }
 .hero-slides .hero-copy { max-width: 540px; }
 .hero-slides .eyebrow { color: var(--ball); }
 .hero-slides h1 { color: var(--chalk); text-shadow: 0 2px 18px rgba(0, 0, 0, .28); }
@@ -392,9 +392,10 @@ details[open] summary::after { transform: rotate(45deg); }
 .hero-pause .i-play, .hero-pause.is-paused .i-pause { display: none; }
 .hero-pause.is-paused .i-play { display: block; }
 @media (prefers-reduced-motion: reduce) { .hero-bg .slide { transition: none; } }
-/* Phones: photo on top (4:5), text below on green */
-@media (max-width: 759px) {
-  .hero-bg { position: relative; inset: auto; z-index: 0; aspect-ratio: 3 / 4; max-height: 82svh; }
+/* Any portrait screen (phones, upright tablets, tall windows): photo on top (3:4), text below on green.
+   Must match the "tall" <source> media query in index.html. */
+@media (max-aspect-ratio: 1/1) {
+  .hero-bg { position: relative; inset: auto; z-index: 0; width: 100%; aspect-ratio: 3 / 4; max-height: 82svh; }
   .hero-bg::after { background: linear-gradient(180deg, rgba(14, 38, 27, 0) 70%, var(--green) 100%); }
   .hero-slides .container { min-height: 0; padding: .5rem 0 2.75rem; margin-top: -3.5rem; position: relative; }
   .hero-dots { margin-top: 1.5rem; }
@@ -437,3 +438,25 @@ details[open] summary::after { transform: rotate(45deg); }
 .order-racquet input[aria-invalid="true"] { border-color: var(--clay); outline: 2px solid rgba(176, 74, 49, .25); }
 .order-racquet .notice { font-weight: 400; }
 .showcase-item .make-this { margin-top: .5rem; width: 100%; justify-content: center; }
+
+/* Responsive pass (2026-12-07) */
+/* Hero photos always crop from the middle */
+.hero-bg img { object-position: 50% 50%; }
+/* Short landscape screens (phone turned sideways): let the text set the hero height */
+@media (max-height: 560px) and (min-aspect-ratio: 1/1) {
+  .hero-slides .container { min-height: 0; padding: 2.5rem 0; }
+  .hero-slides h1 { font-size: clamp(2rem, 5vw, 3rem); }
+  .hero-slides p { margin: .75rem 0 1.25rem; }
+  .hero-dots { margin-top: 1rem; }
+}
+/* Tablets / small laptops: tighter nav so it never wraps */
+@media (min-width: 768px) and (max-width: 1023px) { .nav { gap: 1.25rem; } .nav a { font-size: .88rem; } }
+/* Phones: 16px inputs so iPhone Safari doesn't zoom in on tap */
+@media (max-width: 899px) { input, select, textarea, .other-input, .order-racquet input { font-size: 16px; } }
+/* Very small phones */
+@media (max-width: 380px) {
+  .container { width: min(100% - 1.75rem, var(--max)); }
+  .price-band { padding: 1.25rem; }
+  .price-band-text { flex-direction: column; align-items: flex-start; gap: .5rem; }
+  .hero-actions .btn, .price-band-actions .btn { flex: 1 1 100%; text-align: center; }
+}

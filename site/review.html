@@ -135,6 +135,9 @@
     $("rv-msg").textContent = `Order ${info.order_number}${info.twins?.length ? ` · ${info.twins.join(", ")}` : ""}`;
     form().author.value = info.author || "";
     form().hidden = false;
+    // One-tap stars from the reminder email: ?r=1..5 picks that rating; the customer can still change it.
+    const pre = Number(new URLSearchParams(location.search).get("r"));
+    if (pre >= 1 && pre <= 5) { const star = document.getElementById(`s${pre}`); if (star) star.checked = true; }
 
     form().body.addEventListener("input", () => $("rv-count").textContent = `${form().body.value.length} / 600`);
     form().photo.addEventListener("change", async () => {

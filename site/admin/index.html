@@ -205,14 +205,19 @@ async function openOrder(id) {
 
   $("#copy-code")?.addEventListener("click", () => copyText(tk.code, "Code copied"));
   $("#send-review")?.addEventListener("click", async e => {
-    const again = o.review_email_at ? `\n\nA review request was already sent ${fmtDate(o.review_email_at)}.` : "";
-    if (!confirm(`Email a review request for MT-${o.order_number} to ${o.email}?${again}`)) return;
+    // First click sends the review request; after that the button sends the "A quick favor?" reminder (one-tap stars).
+    const reminder = !!o.review_email_at;
+    const label = !reminder ? "Send review request" : o.review_reminder_at ? "Send reminder again" : "Send reminder";
+    const ask = reminder
+      ? `Email a review reminder for MT-${o.order_number} to ${o.email}?\n\nReview request sent ${fmtDate(o.review_email_at)}.${o.review_reminder_at ? `\nReminder already sent ${fmtDate(o.review_reminder_at)}.` : ""}`
+      : `Email a review request for MT-${o.order_number} to ${o.email}?`;
+    if (!confirm(ask)) return;
     const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Sending…";
-    const { data, error } = await sb.functions.invoke("send-review-request", { body: { order_id: o.id } });
+    const { data, error } = await sb.functions.invoke("send-review-request", { body: { order_id: o.id, reminder } });
     let msg = data?.error;
     if (error && !msg) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }
-    if (msg || !data?.ok) { btn.disabled = false; btn.textContent = o.review_email_at ? "Send again" : "Send review request"; return toast(`Review request not sent: ${msg || "unknown error"}`); }
-    toast(`Review request emailed to ${data.to}`);
+    if (msg || !data?.ok) { btn.disabled = false; btn.textContent = label; return toast(`${reminder ? "Reminder" : "Review request"} not sent: ${msg || "unknown error"}`); }
+    toast(`${reminder ? "Review reminder" : "Review request"} emailed to ${data.to}`);
     await load(); openOrder(o.id);
   });
   $("#gift-form")?.addEventListener("submit", async e => {
@@ -365,12 +370,13 @@ function reviewHTML(o, review) {
   const stars = n => "★".repeat(n) + "☆".repeat(5 - n);
   return `<div><h3>Review</h3><div class="code-card">
     ${o.review_email_at ? `<div style="font-size:.9rem">Review request sent ${fmtDate(o.review_email_at)}</div>` : ""}
+    ${o.review_reminder_at ? `<div style="font-size:.9rem">Reminder sent ${fmtDate(o.review_reminder_at)}</div>` : ""}
     ${review
       ? `<div>Review received <span class="stars-sm" aria-label="${review.rating} out of 5 stars">${stars(review.rating)}</span>
            <span class="badge ${review.active ? "shipped" : "paid"}">${review.active ? "Visible on the site" : "Waiting for approval"}</span></div>
          <div class="row"><a class="btn btn-sm btn-ghost" href="reviews.html#review-${review.id}">Open in Reviews</a></div>`
       : `<div class="muted" style="font-size:.9rem">${o.review_email_at ? "No review yet." : "Not sent yet."} The email comes from hello@minitwin.store with a link to a short review form (stars, a few words, optional photo).</div>
-         <div class="row"><button type="button" class="btn btn-sm btn-green" id="send-review" ${o.email ? "" : "disabled"}>${o.review_email_at ? "Send again" : "Send review request"}</button></div>
+         <div class="row"><button type="button" class="btn btn-sm btn-green" id="send-review" ${o.email ? "" : "disabled"}>${!o.review_email_at ? "Send review request" : o.review_reminder_at ? "Send reminder again" : "Send reminder"}</button></div>
          ${o.email ? "" : `<div class="muted" style="font-size:.85rem">No customer email on this order.</div>`}`}
   </div></div>`;
 }

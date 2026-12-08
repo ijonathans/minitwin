@@ -16,12 +16,12 @@ const SHOWCASE = [];
 const PRODUCTS = [
   { id: "babolat-pure-aero",   brand: "Spin",    name: "Red Spin 2026",                 price: 25, img: "img/p1.jpg", featured: true },
   { id: "babolat-pure-drive",  brand: "Power",   name: "Purple Power 2026",             price: 25, img: "img/p4.jpg" },
-  { id: "wilson-blade",        brand: "Control", name: "Green Control 2026",            price: 25, img: "img/p2.jpg" },
+  { id: "wilson-blade",        brand: "Control", name: "Green Control 2026",            price: 25, img: "img/2026-12-07-p2-web.jpg" },
   { id: "wilson-pro-staff",    brand: "Power",   name: "Blue Square-Head Power 2025",   price: 25, img: "img/p5.jpg", featured: true },
   { id: "wilson-defyer",       brand: "Control", name: "Black & White Control 2026",    price: 25, img: "img/p3.jpg" },
   { id: "head-speed",          brand: "Spin",    name: "Crimson Square-Head Spin 2026", price: 25, img: "img/p6.jpg", featured: true },
   { id: "head-radical",        brand: "Power",   name: "Espresso Square-Head Power 2026", price: 25, img: "img/p7.jpg" },
-  { id: "yonex-ezone",         brand: "Power",   name: "Mint Power 2024",               price: 25, img: "img/twins-1.jpg" },
+  { id: "yonex-ezone",         brand: "Power",   name: "Mint Power 2024",               price: 25, img: "img/2026-12-07-twins-1-web.jpg" },
   { id: "custom-twin",         brand: "Custom",  name: "Custom Mini Racquet", price: 25, img: "img/p8.jpg", featured: true,
     requiresPhoto: false, note: "Tell us which racquet you want. Add a reference photo at checkout if you like." },
 ];

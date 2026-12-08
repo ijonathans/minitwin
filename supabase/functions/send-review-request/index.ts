@@ -1,8 +1,9 @@
-// POST { order_id }  (admin only: "Send review request" in Admin → Orders, for Shipped orders)
+// POST { order_id, reminder? }  (admin only: "Send review request" / "Send reminder" in Admin → Orders, for Shipped orders)
 // Emails the customer from hello@minitwin.store with a link to minitwin.store/review.html?t=<resume_token>,
-// then records review_email_at. Sender: REMINDER_FROM_EMAIL secret if set, else "Jonathan from MINI TWIN <hello@minitwin.store>".
+// then records review_email_at. With reminder: true (only after the first request, still no review) it sends
+// the shorter "A quick favor?" reminder with one-tap stars and records review_reminder_at instead. Sender: REMINDER_FROM_EMAIL secret if set, else "Jonathan from MINI TWIN <hello@minitwin.store>".
 import { admin, cors, env, json, orderLabel, siteOrigins } from "../_shared/util.ts";
-import { reviewRequest } from "../_shared/email.ts";
+import { reviewReminder, reviewRequest } from "../_shared/email.ts";
 
 Deno.serve(async (req) => {
   const h = cors(req);
@@ -25,6 +26,8 @@ Deno.serve(async (req) => {
   if (!order.email) return json({ error: "This order has no customer email." }, 400, h);
   const { data: done } = await db.from("community_posts").select("id").eq("order_id", order.id).maybeSingle();
   if (done) return json({ error: "This customer already left a review." }, 400, h);
+  const reminder = body?.reminder === true;
+  if (reminder && !order.review_email_at) return json({ error: "Send the review request first. The reminder is for after that." }, 400, h);
 
   const key = env("RESEND_API_KEY");
   const from = env("REMINDER_FROM_EMAIL", "Jonathan from MINI TWIN <hello@minitwin.store>");
@@ -33,7 +36,7 @@ Deno.serve(async (req) => {
 
   const site = siteOrigins()[0];
   const reviewUrl = `${site}/review.html?t=${order.resume_token}`;
-  const m = reviewRequest(order, site, reviewUrl);
+  const m = reminder ? reviewReminder(order, site, reviewUrl) : reviewRequest(order, site, reviewUrl);
 
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -43,6 +46,6 @@ Deno.serve(async (req) => {
   if (!r.ok) { console.error("resend", r.status, await r.text()); return json({ error: "The email couldn't be sent. Try again." }, 502, h); }
 
   const sentAt = new Date().toISOString();
-  await db.from("orders").update({ review_email_at: sentAt }).eq("id", order.id);
-  return json({ ok: true, to: order.email, sent_at: sentAt, order_number: orderLabel(order.order_number) }, 200, h);
+  await db.from("orders").update(reminder ? { review_reminder_at: sentAt } : { review_email_at: sentAt }).eq("id", order.id);
+  return json({ ok: true, reminder, to: order.email, sent_at: sentAt, order_number: orderLabel(order.order_number) }, 200, h);
 });
