@@ -1,6 +1,7 @@
 // POST { items: [{ product_id, racquet?, strings, grip, grip_brand?, finish, qty, photo?: { type } }], notes?,
 //        (racquet = which racquet the customer wants made mini, free text, asked for on the Order page)
 //        (strings / grip / grip_brand may be "Other: <text>" when the customer typed their own)
+//        (grip must be a color for every brand, or one listed for that grip_brand (product_options.brand), or "Other: <text>")
 //        customer?: { email, name, phone, line1, line2?, city, state, postal_code },
 //        store?: "<partner shop slug from its QR code>", discount_code?: "TWIN-XXXXX" }
 // POST { action: "check_code", code, qty? } -> { ok, code, percent, kind, min_qty, expires_at } | { error }   (live check for the checkout page)
@@ -131,9 +132,11 @@ Deno.serve(async (req) => {
   const lines: any[] = [];
   for (const [i, it] of items.entries()) {
     const p = products.find((x: any) => x.id === it?.product_id);
-    const s = pick("strings", it?.strings), g = pick("grip", it?.grip), f = finishOpt(it?.finish);
+    const s = pick("strings", it?.strings), f = finishOpt(it?.finish);
     // Grip brand: optional only for carts from the older checkout page.
     const gb = it?.grip_brand == null || it.grip_brand === "" ? null : pick("grip_brand", it.grip_brand);
+    // Grip color: one for every brand (brand null) or one listed for the chosen brand; or typed by the customer.
+    const g = options.find((o: any) => o.kind === "grip" && o.label === it?.grip && (!o.brand || o.brand === gb?.label)) ?? customOpt(it?.grip);
     const qty = Number(it?.qty);
     if (!p || !s || !g || !f || gb === undefined || !Number.isInteger(qty) || qty < 1 || qty > MAX_QTY)
       return json({ error: `Item ${i + 1} is no longer available. Please refresh your cart.` }, 400, h);

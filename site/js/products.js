@@ -8,7 +8,14 @@ const VARIANTS = {
   grip: ["White", "Black", "Blue", "Pink", "Yellow"],
   gripBrand: ["Wilson Pro Overgrip", "Yonex Super Grap", "Babolat VS Original", "Tourna Grip"],
   finish: { "Standard": 0, "Gloss coat": 3, "Gift box": 6 },
+  gripByBrand: {}, // { "<grip brand>": ["<color>", ...] } colors that only one brand has; VARIANTS.grip = colors for every brand
 };
+// Grip colors offered for a brand: that brand's own colors first, then the every-brand colors.
+const gripColors = brand => [...new Set([...(VARIANTS.gripByBrand[brand] || []), ...VARIANTS.grip])];
+// Product page links use the name, not the id (ids contain racquet brand names): "Red Spin 2026" -> "red-spin-2026".
+const slugify = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " and ")
+  .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+// ALL_PRODUCTS = every visible product in Admin → Products order (the Racquets page); PRODUCTS = the ones that can be bought.
 
 // PRODUCTS = what can be bought (the Custom Twin). SHOWCASE = example twins shown as photos only
 // (products with "For sale" unticked in Admin → Products). "brand" holds the play style: Spin, Control, Power or Custom.
@@ -28,6 +35,7 @@ const PRODUCTS = [
 // Fallback: everything except the Custom Twin is an example photo.
 SHOWCASE.push(...PRODUCTS.filter(p => p.id !== "custom-twin"));
 PRODUCTS.splice(0, PRODUCTS.length, ...PRODUCTS.filter(p => p.id === "custom-twin"));
+const ALL_PRODUCTS = [...PRODUCTS, ...SHOWCASE];
 
 // Filter chips in a fixed order: All, Spin, Control, Power, then anything else, Custom last.
 const TYPE_ORDER = ["Spin", "Control", "Power"];
@@ -53,10 +61,13 @@ const CATALOG = (async () => {
     }));
     if (!rows.some(r => r.forSale)) throw new Error("nothing for sale");
     PRODUCTS.splice(0, PRODUCTS.length, ...rows.filter(r => r.forSale));
+    ALL_PRODUCTS.splice(0, ALL_PRODUCTS.length, ...rows);
     SHOWCASE.splice(0, SHOWCASE.length, ...rows.filter(r => !r.forSale));
     const of = k => o.data.filter(x => x.kind === k);
     VARIANTS.strings = of("strings").map(x => x.label);
-    VARIANTS.grip = of("grip").map(x => x.label);
+    VARIANTS.grip = of("grip").filter(x => !x.brand).map(x => x.label);
+    VARIANTS.gripByBrand = {};
+    of("grip").filter(x => x.brand).forEach(x => (VARIANTS.gripByBrand[x.brand] ||= []).push(x.label));
     VARIANTS.gripBrand = of("grip_brand").map(x => x.label);
     VARIANTS.finish = { Standard: 0, ...Object.fromEntries(of("finish").map(x => [x.label, x.extra_cents / 100])) }; // "Standard" is built in
     SHIPPING.flat = s.data.shipping_flat_cents / 100;

@@ -36,16 +36,17 @@
     </div>
     <div class="toolbar"><label class="check"><input type="checkbox" name="featured"> Featured on home page</label>
       <label class="check"><input type="checkbox" name="requires_photo"> Customer must upload a racquet photo</label>
-      <label class="check"><input type="checkbox" name="for_sale"> For sale (untick = example photo only, shown under "Twins we've made")</label></div>
+      <label class="check"><input type="checkbox" name="for_sale"> For sale (untick = still shown on Racquets, but "Add to bag" is turned off)</label></div>
     <button class="btn btn-green">Add product</button>
   </form>
   <datalist id="brand-list"></datalist>
 
   <h2>Options</h2>
-  <p class="muted" style="margin-bottom:1rem">String colors, grip brands, grip colors and finishes customers can choose. Customers can also pick "Other" and type their own string color, grip brand or grip color. Finishes can add to the price. The default "Standard" finish is built in and always free.</p>
+  <p class="muted" style="margin-bottom:1rem">String colors, grip brands, grip colors and finishes customers can choose. Each grip color belongs to one grip brand, or to All brands (shown for every brand). Customers can also pick "Other" and type their own string color, grip brand or grip color. Finishes can add to the price. The default "Standard" finish is built in and always free.</p>
   <div class="opt-list" id="o-rows"></div>
   <form class="card-box inline-form" id="add-option" style="margin-top:1rem">
     <label class="fld">Type<select name="kind"><option value="strings">Strings</option><option value="grip_brand">Grip brand</option><option value="grip">Grip color</option><option value="finish">Finish</option></select></label>
+    <label class="fld" id="add-brand" hidden>Brand<select name="brand"><option value="">All brands</option></select></label>
     <label class="fld">Label<input name="label" required placeholder="e.g. Green"></label>
     <label class="fld">Extra ($)<input name="extra" type="number" min="0" step="0.01" inputmode="decimal" value="0"></label>
     <button class="btn btn-sm btn-green">Add option</button>
@@ -133,7 +134,7 @@ async function loadProducts() {
         <label class="check"><input name="active" type="checkbox" ${p.active ? "checked" : ""}> Visible</label>
         <label class="check"><input name="featured" type="checkbox" ${p.featured ? "checked" : ""}> Featured</label>
         <label class="check"><input name="requires_photo" type="checkbox" ${p.requires_photo ? "checked" : ""}> Needs photo</label>
-        <label class="check" title="Untick to show it only as an example photo on the Order page"><input name="for_sale" type="checkbox" ${p.for_sale !== false ? "checked" : ""}> For sale</label>
+        <label class="check" title="Untick to keep it on the Racquets page without being orderable"><input name="for_sale" type="checkbox" ${p.for_sale !== false ? "checked" : ""}> For sale</label>
       </div>
     </div>
     <div class="prod-actions">
@@ -149,10 +150,14 @@ async function loadOptions() {
   if (error) return toast(error.message);
   const keep = snapshotDirty("#o-rows");
   // "Standard" finish is built into checkout (always $0), so it isn't listed here and can't be deleted.
-  $("#o-rows").innerHTML = data.filter(o => !(o.kind === "finish" && o.label === "Standard")).map(o => `<div class="opt" data-id="${o.id}">
+  // Grip colors pick their brand (or All brands) instead of a price.
+  const brands = data.filter(o => o.kind === "grip_brand").map(o => o.label);
+  const brandSel = cur => `<label class="fld opt-extra">Brand<select name="brand"><option value="">All brands</option>${[...new Set([...brands, ...(cur ? [cur] : [])])].map(b => `<option${b === cur ? " selected" : ""}>${esc(b)}</option>`).join("")}</select></label>`;
+  $("#add-brand select").innerHTML = `<option value="">All brands</option>${brands.map(b => `<option>${esc(b)}</option>`).join("")}`;
+  $("#o-rows").innerHTML = data.filter(o => !(o.kind === "finish" && o.label === "Standard")).map(o => `<div class="opt" data-id="${o.id}" data-kind="${esc(o.kind)}" data-old="${esc(o.label)}">
     <span class="badge opt-kind">${esc({ strings: "strings", grip: "grip color", grip_brand: "grip brand", finish: "finish" }[o.kind] || o.kind)}</span>
     <label class="fld opt-label">Label<input name="label" value="${esc(o.label)}"></label>
-    <label class="fld opt-extra">Extra ($)<input name="extra" type="number" min="0" step="0.01" inputmode="decimal" value="${(o.extra_cents / 100).toFixed(2)}" ${o.kind === "finish" ? "" : "disabled title='Only finishes change the price'"}></label>
+    ${o.kind === "grip" ? brandSel(o.brand) : `<label class="fld opt-extra">Extra ($)<input name="extra" type="number" min="0" step="0.01" inputmode="decimal" value="${(o.extra_cents / 100).toFixed(2)}" ${o.kind === "finish" ? "" : "disabled title='Only finishes change the price'"}></label>`}
     <label class="fld opt-sort">Order<input name="sort" type="number" inputmode="numeric" value="${o.sort}"></label>
     <label class="check opt-active"><input name="active" type="checkbox" ${o.active ? "checked" : ""}> Visible</label>
     <span class="unsaved-tag">Unsaved</span>
@@ -246,7 +251,7 @@ requireAdmin().then(() => {
   // ---- save everything that changed, in one go
   $("#save-all").addEventListener("click", async () => {
     const btn = $("#save-all"); btn.disabled = true; btn.textContent = "Saving...";
-    const errors = []; let saved = 0;
+    const errors = []; let saved = 0, brandRenamed = false;
     for (const row of dirtyRows()) {
       let res;
       if (row.matches(".prod")) {
@@ -259,18 +264,26 @@ requireAdmin().then(() => {
         if (!res.error) { const b = $(".status-badge", row), live = val(row, "active"); b.className = `badge status-badge ${live ? "paid" : "pending_payment"}`; b.textContent = live ? "Live" : "Hidden"; }
       } else if (row.matches(".opt")) {
         if (!val(row, "label").trim()) { errors.push("An option needs a label"); continue; }
+        const label = val(row, "label").trim();
         res = await sb.from("product_options").update({
-          label: val(row, "label").trim(), extra_cents: cents(val(row, "extra")), sort: parseInt(val(row, "sort")) || 0, active: val(row, "active"),
+          label, extra_cents: $("[name=extra]", row) ? cents(val(row, "extra")) : 0, sort: parseInt(val(row, "sort")) || 0, active: val(row, "active"),
+          ...($("[name=brand]", row) ? { brand: val(row, "brand") || null } : {}),
         }).eq("id", row.dataset.id);
+        // Renaming a grip brand keeps its grip colors with it.
+        if (!res.error && row.dataset.kind === "grip_brand" && row.dataset.old !== label) {
+          await sb.from("product_options").update({ brand: label }).eq("kind", "grip").eq("brand", row.dataset.old);
+          row.dataset.old = label; brandRenamed = true;
+        }
       } else {
         res = await sb.from("settings").update({
           shipping_flat_cents: cents($("[name=flat]", row).value), free_shipping_over_cents: cents($("[name=free]", row).value),
         }).eq("id", 1);
       }
-      if (res.error) errors.push(res.error.code === "23505" ? "Two options can't have the same label" : res.error.message);
+      if (res.error) errors.push(res.error.code === "23505" ? "Two options can't have the same label (and brand)" : res.error.message);
       else { row.classList.remove("dirty"); saved++; }
     }
     btn.disabled = false; btn.textContent = "Save all changes";
+    if (brandRenamed) await loadOptions();
     updateSaveBar();
     toast(errors.length ? `Saved ${saved}. Not saved: ${errors[0]}` : `Saved ${saved} change${saved === 1 ? "" : "s"}`);
   });
@@ -364,11 +377,13 @@ requireAdmin().then(() => {
     const f = new FormData(e.target);
     const { error } = await sb.from("product_options").insert({
       kind: f.get("kind"), label: f.get("label").trim(), extra_cents: f.get("kind") === "finish" ? cents(f.get("extra")) : 0, sort: 99,
+      brand: f.get("kind") === "grip" ? (f.get("brand") || null) : null,
     });
     if (error) return toast(error.code === "23505" ? "That option already exists" : error.message);
-    toast("Option added"); e.target.reset(); loadOptions();
+    toast("Option added"); e.target.reset(); $("#add-brand").hidden = true; loadOptions();
   });
 
+  $("#add-option [name=kind]").addEventListener("change", e => { $("#add-brand").hidden = e.target.value !== "grip"; });
   $("#shipping").addEventListener("submit", e => { e.preventDefault(); $("#save-all").click(); });
 });
 </script>

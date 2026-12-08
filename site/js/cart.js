@@ -55,7 +55,7 @@ const Cart = {
   prune() {
     // carts saved before grip brands existed get the default brand (shown in the summary to double-check)
     this.items.forEach(l => { if (!l.opts.grip_brand && VARIANTS.gripBrand.length) l.opts.grip_brand = VARIANTS.gripBrand[0]; });
-    const ok = l => PRODUCTS.some(p => p.id === l.id) && okOpt(VARIANTS.strings, l.opts.strings) && okOpt(VARIANTS.grip, l.opts.grip)
+    const ok = l => PRODUCTS.some(p => p.id === l.id) && okOpt(VARIANTS.strings, l.opts.strings) && okOpt(gripColors(l.opts.grip_brand), l.opts.grip)
       && (!l.opts.grip_brand || okOpt(VARIANTS.gripBrand, l.opts.grip_brand))
       && (l.opts.finish === "Standard" || l.opts.finish in VARIANTS.finish);
     const before = this.items.length;
