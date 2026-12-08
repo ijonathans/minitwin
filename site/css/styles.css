@@ -67,7 +67,7 @@ h3 { font-size: 1.2rem; }
 .hero .btn-ghost { color: var(--chalk); border-color: var(--chalk); }
 .hero .btn-ghost:hover { background: var(--chalk); color: var(--green); }
 .hero-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
-@media (min-width: 860px) { .hero .container { grid-template-columns: 1.1fr .9fr; } }
+@media (min-width: 900px) { .hero .container { grid-template-columns: 1.1fr .9fr; } }
 
 /* Pills */
 .pills { display: flex; flex-wrap: wrap; gap: .6rem; }
@@ -97,7 +97,7 @@ select:focus, input:focus, textarea:focus { outline: 2px solid var(--green); out
 /* About */
 .split { display: grid; gap: 2.5rem; align-items: center; }
 .split img { border-radius: var(--radius); }
-@media (min-width: 860px) { .split { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 900px) { .split { grid-template-columns: 1fr 1fr; } }
 .features { display: grid; gap: 1.25rem; margin: 1.5rem 0; }
 .features li { list-style: none; padding-left: 1.75rem; position: relative; }
 .features li::before { content: ""; position: absolute; left: 0; top: .45em; width: 14px; height: 14px; border-radius: 50%; background: var(--ball); border: 2px solid var(--green); }
@@ -107,7 +107,7 @@ select:focus, input:focus, textarea:focus { outline: 2px solid var(--green); out
 .newsletter .container { display: grid; gap: 1rem; align-items: center; }
 .newsletter form { display: flex; gap: .5rem; flex-wrap: wrap; }
 .newsletter input { flex: 1 1 220px; background: var(--chalk); border: 0; }
-@media (min-width: 860px) { .newsletter .container { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 900px) { .newsletter .container { grid-template-columns: 1fr 1fr; } }
 
 /* Footer */
 .footer { background: var(--green); color: var(--chalk); padding: 3.5rem 0 2rem; font-size: .95rem; }
@@ -152,7 +152,7 @@ details p { margin-top: .6rem; max-width: 65ch; }
 .form-2 { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .form label { font-weight: 500; font-size: .9rem; display: grid; gap: .3rem; }
 .checkout { display: grid; gap: 2.5rem; align-items: start; }
-@media (min-width: 860px) { .checkout { grid-template-columns: 1.3fr 1fr; } }
+@media (min-width: 900px) { .checkout { grid-template-columns: 1.3fr 1fr; } }
 .summary-box { background: #fff8ec; border: 1px solid var(--chalk-2); border-radius: var(--radius); padding: 1.5rem; display: grid; gap: 1rem; }
 .notice { font-size: .85rem; opacity: .75; }
 :focus-visible { outline: 2px solid var(--clay); outline-offset: 2px; }
@@ -459,4 +459,68 @@ details[open] summary::after { transform: rotate(45deg); }
   .price-band { padding: 1.25rem; }
   .price-band-text { flex-direction: column; align-items: flex-start; gap: .5rem; }
   .hero-actions .btn, .price-band-actions .btn { flex: 1 1 100%; text-align: center; }
+}
+
+/* Photo heights (2026-12-07): the width/height attributes on these <img>s were setting a fixed 1600px height.
+   height:auto lets the shape below apply; crops stay centered. */
+/* Split sections (About, home "Made by hand") */
+.split img { width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 50%; max-height: min(78svh, 680px); }
+/* Order page main photo */
+.order-main img { height: auto; aspect-ratio: 4 / 5; object-position: 50% 50%; max-height: min(72svh, 640px); }
+
+
+/* ===== Full responsive pass (2026-12-07) =====
+   Breakpoints used across the site:
+     phone   < 600px   · small-phone tweaks at 380px
+     tablet  600–899px (single column; grids go 2–3 across)
+     laptop  900px+    (two-column layouts: split, order, checkout, newsletter); header switches to the menu button under 768px
+     large   1600px+   (slightly bigger type, wider content)
+   Touch rules use (pointer: coarse) so they apply to any touch screen, phone or tablet. */
+
+/* Large screens: scale type a little and widen the content area (laptops are unchanged) */
+@media (min-width: 1600px) { html { font-size: 106.25%; } body { font-size: 17px; } :root { --max: 1320px; } }
+@media (min-width: 2200px) { html { font-size: 112.5%; } body { font-size: 18px; } :root { --max: 1440px; } }
+
+/* No text under 12px */
+.footer h3, .post-kind, .card-brand, .showcase-item figcaption span { font-size: .75rem; }
+.cart-count { font-size: .75rem; min-width: 19px; height: 19px; }
+
+/* Content from the database: photos sit in fixed-shape frames cropped from the middle, long text wraps */
+.showcase-item img, .oncourt-strip .post img, .line img { object-fit: cover; object-position: 50% 50%; }
+.oncourt-grid.masonry .post img { max-height: 640px; object-fit: cover; object-position: 50% 50%; }
+.showcase-item figcaption { flex-wrap: wrap; align-items: baseline; }
+.showcase-item figcaption strong, .post-author, .post-text, .line-name, .line-var, .summary-box .line-var { overflow-wrap: break-word; min-width: 0; }
+/* Example cards: "Make me this one" lines up at the bottom of each card, however long the name is */
+.showcase-item { display: flex; flex-direction: column; }
+.showcase-item .make-this { margin-top: auto; }
+.showcase-item figcaption { margin-bottom: .5rem; }
+.post-meta { flex-wrap: wrap; align-items: baseline; }
+.showcase-item .make-this { white-space: normal; }
+/* "From the gallery" strip: 4 across on laptops, 2 on phones/tablets (it shows up to 4 posts) */
+.oncourt-strip .oncourt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 900px) { .oncourt-strip .oncourt-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* "Minis we've made": 2 across on phones instead of one big card per row */
+@media (max-width: 599px) {
+  .showcase-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem .75rem; }
+  .showcase-item figcaption { font-size: .85rem; }
+  .showcase-item .make-this { padding: .55rem .6rem; font-size: .82rem; }
+  .oncourt-strip .oncourt-grid { gap: .75rem; }
+  .oncourt-strip .post-body { padding: .75rem .8rem .85rem; }
+  .oncourt-strip .post-text { -webkit-line-clamp: 3; font-size: .9rem; }
+}
+/* Very small phones: the gallery wall becomes one column cleanly */
+@media (max-width: 380px) { .oncourt-grid.masonry { columns: 1; } }
+
+/* Touch screens: everything tappable is at least 44px */
+@media (pointer: coarse) {
+  .hero-dots { gap: 0; margin-left: -8px; }
+  .hero-dots button { width: 44px; height: 44px; }
+  .qty button { width: 44px; height: 44px; }
+  .remove { padding: .75rem .5rem; margin-left: .25rem; }
+  summary { min-height: 44px; align-items: center; }
+  .btn-link, .post-link { display: inline-block; padding-block: .7rem; margin-block: -.7rem; }
+  .footer ul { gap: 0; }
+  .footer a { display: inline-block; padding-block: .6rem; }
+  .order-thumbs button { min-height: 44px; }
+  .slide-btn { width: 44px; height: 44px; }
 }

@@ -40,24 +40,27 @@
   }
 
   // Photos at the top of the page (files in site/img). Edit this list to change them; the first one is the main photo.
+  // Each photo has a full file (src), an 800px copy (mid, for phones) and a small thumbnail; the browser picks src or mid by screen.
   const ORDER_PHOTOS = [
-    { src: "img/2026-12-04-order-racquet.jpg", alt: "A full-size racquet on a blue court with its matching mini twin keychain beside it" },
-    { src: "img/2026-12-02-hero-racquets-tall.jpg", alt: "Two full-size racquets on a blue court, each with its matching mini twin keychain" },
-    { src: "img/2026-12-04-order-twins-1.jpg", alt: "Purple, green and black-and-white mini twin keychains with tennis-ball charms on a blue court" },
-    { src: "img/2026-12-04-order-bag-photo-01.jpg", alt: "Mini twin keychains hanging from a tennis backpack on court" },
+    { src: "img/2026-12-04-order-racquet.jpg", w: 1200, mid: "img/2026-12-07-order-racquet-800.jpg", thumb: "img/2026-12-07-order-racquet-thumb.jpg", alt: "A full-size racquet on a blue court with its matching mini twin keychain beside it" },
+    { src: "img/2026-12-02-hero-racquets-tall.jpg", w: 960, mid: "img/2026-12-07-order-racquets-800.jpg", thumb: "img/2026-12-07-order-racquets-thumb.jpg", alt: "Two full-size racquets on a blue court, each with its matching mini twin keychain" },
+    { src: "img/2026-12-04-order-twins-1.jpg", w: 1050, mid: "img/2026-12-07-order-twins-800.jpg", thumb: "img/2026-12-07-order-twins-thumb.jpg", alt: "Purple, green and black-and-white mini twin keychains with tennis-ball charms on a blue court" },
+    { src: "img/2026-12-04-order-bag-photo-01.jpg", w: 1050, mid: "img/2026-12-07-order-bag-800.jpg", thumb: "img/2026-12-07-order-bag-thumb.jpg", alt: "Mini twin keychains hanging from a tennis backpack on court" },
   ];
   function drawMedia() {
     const pics = ORDER_PHOTOS;
     const main = $("order-main-img");
-    const show = i => { main.src = pics[i].src; main.alt = pics[i].alt; $("order-thumbs").querySelectorAll("button").forEach((b, k) => b.setAttribute("aria-current", k === i)); };
-    $("order-thumbs").innerHTML = pics.map((x, i) => `<button type="button" data-i="${i}" aria-label="Show photo ${i + 1} of ${pics.length}"><img src="${esc(x.src)}" alt="" loading="lazy"></button>`).join("");
+    const show = i => { const x = pics[i];
+      main.srcset = x.mid ? `${x.mid} 800w, ${x.src} ${x.w || 1200}w` : ""; main.sizes = "(min-width: 900px) 640px, 100vw";
+      main.src = x.src; main.alt = x.alt; $("order-thumbs").querySelectorAll("button").forEach((b, k) => b.setAttribute("aria-current", k === i)); };
+    $("order-thumbs").innerHTML = pics.map((x, i) => `<button type="button" data-i="${i}" aria-label="Show photo ${i + 1} of ${pics.length}"><img src="${esc(x.thumb || x.src)}" alt="" loading="lazy" decoding="async"></button>`).join("");
     $("order-thumbs").onclick = e => { const b = e.target.closest("button[data-i]"); if (b) show(+b.dataset.i); };
     show(0);
   }
   function drawShowcase() {
     $("showcase-section").hidden = !SHOWCASE.length;
     $("showcase-grid").innerHTML = SHOWCASE.map(s => `<figure class="showcase-item">
-        <img src="${esc(s.images?.[0] || s.img)}" alt="${esc(s.name)}, a MINI TWIN mini racquet keychain" loading="lazy">
+        <img src="${esc(s.images?.[0] || s.img)}" alt="${esc(s.name)}, a MINI TWIN mini racquet keychain" loading="lazy" decoding="async">
         <figcaption><strong>${esc(s.name)}</strong>${s.brand ? `<span>${esc(s.brand)}</span>` : ""}</figcaption>
         <button type="button" class="btn btn-sm btn-ghost make-this" data-name="${esc(s.name)}">Make me this one</button></figure>`).join("");
   }

@@ -12,7 +12,7 @@
   const postHTML = p => {
     const img = https(p.image_url), link = https(p.link);
     return `<article class="post">
-      ${img ? `<img src="${escH(img)}" alt="${escH(p.kind === "custom_order" ? `MINI TWIN keychains${p.author ? ` ${p.author.toLowerCase().startsWith("made for") ? p.author.charAt(0).toLowerCase() + p.author.slice(1) : `made for ${p.author}`}` : " made for a customer"}` : p.author ? `Photo shared by ${p.author}` : "Customer photo of a MINI TWIN")}" loading="lazy">` : ""}
+      ${img ? `<img src="${escH(img)}" alt="${escH(p.kind === "custom_order" ? `MINI TWIN keychains${p.author ? ` ${p.author.toLowerCase().startsWith("made for") ? p.author.charAt(0).toLowerCase() + p.author.slice(1) : `made for ${p.author}`}` : " made for a customer"}` : p.author ? `Photo shared by ${p.author}` : "Customer photo of a MINI TWIN")}" loading="lazy" decoding="async">` : ""}
       <div class="post-body">
         ${p.kind === "custom_order" ? "" : stars(p.rating)}
         ${p.body ? `<p class="post-text">${p.kind === "custom_order" ? escH(p.body) : `“${escH(p.body)}”`}</p>` : ""}
