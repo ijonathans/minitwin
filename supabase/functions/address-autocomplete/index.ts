@@ -32,7 +32,11 @@ async function google(url: string, init: RequestInit, fieldMask: string) {
     headers: { "Content-Type": "application/json", "X-Goog-Api-Key": KEY, "X-Goog-FieldMask": fieldMask },
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`Google ${res.status}: ${data?.error?.message ?? "unknown error"}`);
+  if (!res.ok) {
+    // Log Google's reason (e.g. API_KEY_SERVICE_BLOCKED, SERVICE_DISABLED, API_KEY_HTTP_REFERRER_BLOCKED) for setup problems.
+    const reasons = (data?.error?.details ?? []).map((d: any) => d?.reason).filter(Boolean).join(", ");
+    throw new Error(`Google ${res.status}: ${data?.error?.message ?? "unknown error"}${reasons ? ` [${reasons}]` : ""}`);
+  }
   return data;
 }
 
