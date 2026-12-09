@@ -62,6 +62,18 @@
     <thead><tr><th><span class="sr-only">Select</span></th><th>Code</th><th>Linked to</th><th>Status</th><th>Used on</th><th>Printed</th><th></th></tr></thead>
     <tbody id="ty-rows"><tr class="empty-row"><td colspan="7">Loading…</td></tr></tbody>
   </table></div>
+
+  <h2 id="gift-cards">Influencer gift cards</h2>
+  <p class="muted" style="margin-bottom:.75rem">The same card as the thank-you card, worded as a gift, for the free racquets you send influencers. It prints their own checkout code instead of a QR, so nothing new is created. Codes and commission are set on the <a href="influencers.html">Influencers</a> page.</p>
+  <div class="toolbar">
+    <span class="spacer"></span>
+    <label class="check" style="min-height:0"><input type="checkbox" id="gc-all"> Select all</label>
+    <button type="button" class="btn btn-sm btn-green" id="gc-print" disabled>Print selected</button>
+  </div>
+  <div class="tbl-wrap"><table class="tbl stack gc-tbl">
+    <thead><tr><th><span class="sr-only">Select</span></th><th>Influencer</th><th>Code</th><th>Their deal</th><th>Status</th><th></th></tr></thead>
+    <tbody id="gc-rows"><tr class="empty-row"><td colspan="6">Loading…</td></tr></tbody>
+  </table></div>
 </div></main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -113,6 +125,38 @@ function drawPromos() {
         ${u.n === 0 ? `<button type="button" class="btn btn-sm btn-ghost danger" data-act="delete">Delete</button>` : ""}
       </div></td></tr>`;
   }).join("") : `<tr class="empty-row"><td colspan="7">No promo codes yet. Create one above.</td></tr>`;
+}
+
+// ---- Influencer gift cards (2026-12-09): print card.html?gift=<ids> with each influencer's own code ----
+let gifts = [];
+const handleOf = p => p.handle ? `@${p.handle.replace(/^@/, "")}` : "";
+async function loadGifts() {
+  const [st, dc] = await Promise.all([
+    sb.from("stores").select("id, name, handle, active, commission_percent").eq("kind", "influencer").order("name"),
+    sb.from("discount_codes").select("code, percent, influencer_id").eq("kind", "affiliate"),
+  ]);
+  if (st.error || dc.error) return toast((st.error || dc.error).message);
+  const codes = Object.fromEntries((dc.data || []).map(x => [x.influencer_id, x]));
+  gifts = (st.data || []).map(p => ({ ...p, c: codes[p.id] }));
+  drawGifts();
+}
+function drawGifts() {
+  $("#gc-rows").innerHTML = gifts.length ? gifts.map(p => {
+    const ok = !!(p.active && p.c), why = !p.c ? "No code yet" : "Paused, code off";
+    return `<tr data-id="${esc(p.id)}">
+      <td data-label="Select">${ok ? `<input type="checkbox" class="gc-pick" aria-label="Select ${esc(p.name)}">` : ""}</td>
+      <td data-label="Influencer"><strong>${esc(p.name)}</strong>${handleOf(p) ? `<div class="muted" style="font-size:.8rem">${esc(handleOf(p))}</div>` : ""}</td>
+      <td data-label="Code">${p.c ? `<strong class="mono">${esc(p.c.code)}</strong>` : `<span class="muted">None</span>`}</td>
+      <td data-label="Their deal">${p.c ? `${p.c.percent}% off for followers · ${Number(p.commission_percent) || 0}% commission` : "–"}</td>
+      <td data-label="Status"><span class="badge ${ok ? "paid" : "cancelled"}">${ok ? "Ready" : why}</span></td>
+      <td>${ok ? `<a class="btn btn-sm btn-ghost" href="card.html?gift=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">Print gift card</a>` : `<a class="btn btn-sm btn-ghost" href="influencers.html">Set up</a>`}</td>
+    </tr>`;
+  }).join("") : `<tr class="empty-row"><td colspan="6">No influencers yet. Add one on the <a href="influencers.html">Influencers</a> page.</td></tr>`;
+  $("#gc-all").checked = false; gcSelection();
+}
+function gcSelection() {
+  const n = $$(".gc-pick:checked").length;
+  $("#gc-print").disabled = !n; $("#gc-print").textContent = n ? `Print ${n} selected` : "Print selected";
 }
 
 // ---- Thank-you card codes: list, filter, search, delete ----
@@ -242,6 +286,13 @@ requireAdmin().then(() => {
       toast(`${c.code} deleted`); load();
     }
   });
+  $("#gc-rows").addEventListener("change", e => { if (e.target.matches(".gc-pick")) gcSelection(); });
+  $("#gc-all").addEventListener("change", e => { $$(".gc-pick").forEach(x => x.checked = e.target.checked); gcSelection(); });
+  $("#gc-print").addEventListener("click", () => {
+    const ids = $$(".gc-pick:checked").map(x => x.closest("tr").dataset.id);
+    if (ids.length) window.open(`card.html?gift=${ids.map(encodeURIComponent).join(",")}`, "_blank", "noopener");
+  });
+  loadGifts();
   load();
 });
 </script>

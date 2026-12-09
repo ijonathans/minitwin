@@ -6,7 +6,7 @@
 const C = { green: "#183E2C", cream: "#F3EDE1", card: "#FFFFFF", line: "#E4DED2", soft: "#55695C", ink: "#1D1D1D", clay: "#B04A31", ball: "#D3ED4D", tint: "#FAF7F1" };
 const FONT = "'DM Sans','Helvetica Neue',Helvetica,Arial,sans-serif";
 const SERIF = "Georgia,'Times New Roman',serif";
-const INSTAGRAM = "https://instagram.com/minitwin.co";
+const INSTAGRAM = "https://instagram.com/minitwin.store";
 
 export const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
@@ -40,7 +40,7 @@ export function layout(o: { site: string; preheader: string; body: string; foote
     </td></tr>
     <tr><td align="center" style="padding:22px 20px 6px;font-family:${FONT};font-size:12px;line-height:1.6;color:${C.soft}">
       ${o.admin ? `Sent by your MINI TWIN website · <a href="${site}/admin/" style="color:${C.soft}">Admin</a>` : `${o.footerNote ?? "Questions? Just reply to this email and a real person will answer."}<br>
-      <a href="${site}" style="color:${C.green};font-weight:bold;text-decoration:none">${esc(host(site))}</a> &nbsp;·&nbsp; <a href="${INSTAGRAM}" style="color:${C.green};font-weight:bold;text-decoration:none">@minitwin.co</a><br>
+      <a href="${site}" style="color:${C.green};font-weight:bold;text-decoration:none">${esc(host(site))}</a> &nbsp;·&nbsp; <a href="${INSTAGRAM}" style="color:${C.green};font-weight:bold;text-decoration:none">@minitwin.store</a><br>
       <span style="color:#8a978e">MINI TWIN · Handmade mini racquet keychains<br>Independent maker; not affiliated with any racquet company.</span>`}
     </td></tr>
   </table>
@@ -82,7 +82,7 @@ export function itemsTable(items: any[], o: { prices?: boolean; order?: any } = 
 const itemsText = (items: any[], prices = false) =>
   items.map((i) => `- ${i.product_name}${i.qty > 1 ? ` x ${i.qty}` : ""}${prices ? `  ${usd(i.unit_price_cents * i.qty)}` : ""}\n  ${specs(i)}`).join("\n");
 const sign = `<p style="margin:22px 0 0">Thanks,<br><strong>Jonathan</strong><br><span style="color:${C.soft};font-size:13px">Founder, MINI TWIN</span></p>`;
-const signText = (site: string) => `Thanks,\nJonathan\nMINI TWIN | ${host(site)} | @minitwin.co`;
+const signText = (site: string) => `Thanks,\nJonathan\nMINI TWIN | ${host(site)} | @minitwin.store`;
 
 // ---------- customer emails ----------
 export function orderConfirmation(order: any, items: any[], site: string) {
@@ -92,7 +92,7 @@ export function orderConfirmation(order: any, items: any[], site: string) {
     ${h2("Your order")}${itemsTable(items, { prices: true, order })}
     ${h2("Shipping to")}${p(addressLines(order).map(esc).join("<br>"))}
     ${box(`<div style="font-weight:bold;color:${C.green};margin-bottom:4px">What happens next</div>
-      <div style="font-size:14px;color:${C.ink}">1. We build and hand-finish your mini racquet.<br>2. You get an email with tracking (and a photo) when it ships.<br>3. Clip it on your bag and tag <a href="${INSTAGRAM}" style="color:${C.green};font-weight:bold">@minitwin.co</a>.</div>`)}`;
+      <div style="font-size:14px;color:${C.ink}">1. We build and hand-finish your mini racquet.<br>2. You get an email with tracking (and a photo) when it ships.<br>3. Clip it on your bag and tag <a href="${INSTAGRAM}" style="color:${C.green};font-weight:bold">@minitwin.store</a>.</div>`)}`;
   const text = `${first ? `Thanks, ${first}!` : "Thanks for your order!"}
 
 Order ${n} is confirmed and paid. We'll email you tracking as soon as your twin ships.
@@ -106,7 +106,7 @@ SHIPPING TO
 ${addressLines(order).join("\n")}
 
 Questions? Just reply to this email.
-MINI TWIN | ${host(site)} | @minitwin.co`;
+MINI TWIN | ${host(site)} | @minitwin.store`;
   return { subject: `Your MINI TWIN order ${n} is confirmed`, html: layout({ site, preheader: `Order ${n} is confirmed. We'll email tracking when your twin ships.`, body }), text };
 }
 
@@ -123,7 +123,7 @@ export function shipped(order: any, items: any[], site: string, o: { carrierName
     ${photos}
     ${h2("In the box")}${itemsTable(items)}
     ${h2("Shipping to")}${p(addressLines(order).map(esc).join("<br>"))}
-    ${p(`When it lands, clip it on, snap a pic and tag <a href="${INSTAGRAM}" style="color:${C.green};font-weight:bold">@minitwin.co</a>. We love seeing twins out on court.`)}`;
+    ${p(`When it lands, clip it on, snap a pic and tag <a href="${INSTAGRAM}" style="color:${C.green};font-weight:bold">@minitwin.store</a>. We love seeing twins out on court.`)}`;
   const text = `${first ? `${first}, your` : "Your"} twin is on its way!
 
 Order ${n} has shipped${o.carrierName ? ` with ${o.carrierName}` : ""}.
@@ -135,7 +135,7 @@ ${itemsText(items)}
 SHIPPING TO
 ${addressLines(order).join("\n")}
 
-When it lands, clip it on and tag @minitwin.co.
+When it lands, clip it on and tag @minitwin.store.
 Questions? Just reply to this email.
 MINI TWIN | ${host(site)}`;
   return { subject: `Your MINI TWIN order ${n} has shipped`, html: layout({ site, preheader: `Tracking ${order.tracking_number}${o.carrierName ? ` (${o.carrierName})` : ""}. Your twin is on its way.`, body }), text };

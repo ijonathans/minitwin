@@ -23,7 +23,7 @@
   };
 
   const empty = () => {
-    if (!strip) grid.innerHTML = `<p class="muted">Posts are on their way. Tag <a href="https://instagram.com/minitwin.co" target="_blank" rel="noopener">@minitwin.co</a> with your twin to be featured here.</p>`;
+    if (!strip) grid.innerHTML = `<p class="muted">Posts are on their way. Tag <a href="https://instagram.com/minitwin.store" target="_blank" rel="noopener">@minitwin.store</a> with your twin to be featured here.</p>`;
   };
 
   if (!sb) return empty();

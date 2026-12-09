@@ -73,6 +73,16 @@
   .back .made { display: flex; align-items: flex-end; gap: 0.072in; font-size: 0.119in; margin-top: 0.072in; padding: 0 var(--side); }
   .back .made span { flex: 1; border-bottom: .75px solid rgba(24,62,44,.55); height: 0.145in; }
 
+  /* ---------- Influencer gift card (2026-12-09): same card, code box instead of the QR ---------- */
+  [hidden] { display: none !important; }
+  .back .codebox { border: 1.5px dashed var(--clay); border-radius: 0.087in; background: #fffdf8; padding: 0.1in 0.12in 0.09in; display: flex; flex-direction: column; align-items: center; }
+  .back .codebox .gift { margin-top: 0; }
+  .back .code.big { font-size: 0.3in; margin: 0.03in 0 0.04in; }
+  .back .site { margin-top: 0.07in; font-weight: 700; color: var(--green); }
+  .back .tagline { font-size: 0.11in; color: var(--muted); margin-top: 0.06in; }
+  .back .made span.filled { font-weight: 700; font-size: 0.13in; line-height: 0.145in; padding-left: 0.04in; white-space: nowrap; overflow: hidden; }
+  @media screen { [contenteditable]:hover, [contenteditable]:focus { outline: 1px dashed var(--clay); outline-offset: 2px; } }
+
   .toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); background: var(--green); color: var(--chalk); padding: .6rem 1.1rem; border-radius: 999px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: 1; }
 
@@ -115,6 +125,9 @@
 <script>
 const PER_SHEET = 4, PERCENT = 10, ALPH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 let current = [], unlinked = [];
+// Gift mode (2026-12-09): card.html?gift=<influencer id>,<id>… prints influencer gift cards with their own checkout code. No QR, no new codes.
+const GIFT_IDS = (new URLSearchParams(location.search).get("gift") || "").split(",").filter(x => /^[0-9a-f-]{36}$/i.test(x));
+const GIFT = GIFT_IDS.length > 0;
 const randomCode = () => "TWIN-" + [...crypto.getRandomValues(new Uint8Array(5))].map(b => ALPH[b % ALPH.length]).join("");
 
 const TIPS = {
@@ -130,11 +143,28 @@ const frontHTML = () => `<section class="tcard front">
   </section>`;
 const backHTML = c => `<section class="tcard back"><div class="top">
     <div class="left"><img class="icon" src="../img/card-racquets-green.png" alt="">
-      <h2>SHOW US<br>YOUR TWIN</h2><p class="clip">Snap a pic and tag us.</p><span class="handle">@minitwin.co</span></div>
+      <h2>SHOW US<br>YOUR TWIN</h2><p class="clip">Snap a pic and tag us.</p><span class="handle">@minitwin.store</span></div>
     <div class="right"><div class="qr">${qrSVG(codeLink(c.code), { dark: "#183E2C", light: "#fffdf8", margin: 1 })}</div>
       <p class="gift">${c.percent}% OFF FOR A FRIEND</p><p class="code">${esc(c.code)}</p><p class="terms">One use · minitwin.store</p></div></div>
     <div class="made">Made for:<span></span></div>
   </section>`;
+
+const firstName = n => String(n || "").trim().split(/\s+/)[0] || "";
+const giftFrontHTML = c => `<section class="tcard front">
+    <img class="seal" src="../img/card-seal.png" alt="">
+    <div><h2>A GIFT</h2><p class="for" contenteditable="true" spellcheck="false">just for you, ${esc(firstName(c.name))}.</p><div class="rule"></div>
+      <p class="body" contenteditable="true">We made this mini of your racquet by hand, with your strings and grip. No strings attached (just the real ones). Enjoy it!</p>
+      <p class="tag">MADE BY HAND, JUST FOR YOU</p></div>
+  </section>`;
+const giftBackHTML = c => `<section class="tcard back"><div class="top">
+    <div class="left"><img class="icon" src="../img/card-racquets-green.png" alt="">
+      <h2>LOVE IT?<br>SHARE IT</h2><p class="clip">Snap a pic and tag us.</p><span class="handle">@minitwin.store</span><p class="tagline">Add #gifted to your post</p></div>
+    <div class="right"><div class="codebox"><p class="gift">YOUR CODE</p><p class="code big">${esc(c.code)}</p>
+      <p class="terms">${c.percent}% off for your followers</p>${c.commission > 0 ? `<p class="terms">You earn ${c.commission}% of every order</p>` : ""}</div>
+      <p class="terms site">minitwin.store</p></div></div>
+    <div class="made">Made for:<span class="filled" contenteditable="true" spellcheck="false">${esc(c.name)}</span></div>
+  </section>`;
+const FRONT = c => GIFT ? giftFrontHTML(c) : frontHTML(), BACK = c => GIFT ? giftBackHTML(c) : backHTML(c);
 
 function render(codes) {
   current = codes;
@@ -146,14 +176,14 @@ function render(codes) {
     for (let s = 0; s < codes.length; s += PER_SHEET) {
       const group = codes.slice(s, s + PER_SHEET), n = Math.floor(s / PER_SHEET) + 1;
       const cells = Array.from({ length: PER_SHEET }, (_, i) => group[i]);
-      html += `<div class="sheet letter fronts">${cells.map(c => c ? frontHTML() : `<div class="empty"></div>`).join("")}</div><p class="sheet-caption">Sheet ${n}: fronts</p>`;
+      html += `<div class="sheet letter fronts">${cells.map(c => c ? FRONT(c) : `<div class="empty"></div>`).join("")}</div><p class="sheet-caption">Sheet ${n}: fronts</p>`;
       // Mirror each row (2 columns) so backs line up when the sheet is flipped on its long edge.
       const backs = [];
       for (let r = 0; r < PER_SHEET / 2; r++) backs.push(cells[r * 2 + 1], cells[r * 2]);
-      html += `<div class="sheet letter backs">${backs.map(c => c ? backHTML(c) : `<div class="empty"></div>`).join("")}</div><p class="sheet-caption">Sheet ${n}: backs (${group.map(c => esc(c.code)).join(", ")})</p>`;
+      html += `<div class="sheet letter backs">${backs.map(c => c ? BACK(c) : `<div class="empty"></div>`).join("")}</div><p class="sheet-caption">Sheet ${n}: backs (${group.map(c => esc(c.code)).join(", ")})</p>`;
     }
   } else {
-    for (const c of codes) html += `<div class="sheet single">${frontHTML()}</div><div class="sheet single">${backHTML(c)}</div>`;
+    for (const c of codes) html += `<div class="sheet single">${FRONT(c)}</div><div class="sheet single">${BACK(c)}</div>`;
   }
   $("#sheets").innerHTML = html;
   $("#print").disabled = !codes.length;
@@ -164,6 +194,12 @@ function fitTitles() {
   document.fonts.ready.then(() => document.querySelectorAll(".front h2").forEach(h => {
     let size = parseFloat(getComputedStyle(h).fontSize);
     while (h.scrollWidth > h.parentElement.clientWidth && size > 8) { size -= .5; h.style.fontSize = `${size}px`; }
+  }));
+  // Long influencer codes: shrink so the code box stays about as wide as the old QR (1.9in = 182px).
+  document.fonts.ready.then(() => document.querySelectorAll(".back .code.big").forEach(h => {
+    let size = parseFloat(getComputedStyle(h).fontSize);
+    const top = h.closest(".top"), fits = () => h.scrollWidth <= 182 && top.scrollWidth <= top.clientWidth;
+    while (!fits() && size > 10) { size -= .5; h.style.fontSize = `${size}px`; }
   }));
 }
 
@@ -185,8 +221,33 @@ async function createCodes(n) {
   throw new Error("Could not create unique codes. Please try again.");
 }
 
+async function loadGifts() {
+  $("#status").textContent = "Loading…";
+  const [st, dc] = await Promise.all([
+    sb.from("stores").select("id, name, active, commission_percent").eq("kind", "influencer").in("id", GIFT_IDS),
+    sb.from("discount_codes").select("code, percent, influencer_id").eq("kind", "affiliate").in("influencer_id", GIFT_IDS),
+  ]);
+  if (st.error || dc.error) { $("#status").textContent = ""; return toast((st.error || dc.error).message); }
+  const codes = Object.fromEntries((dc.data || []).map(x => [x.influencer_id, x]));
+  const cards = GIFT_IDS.map(id => (st.data || []).find(p => p.id === id)).filter(p => p && codes[p.id])
+    .map(p => ({ name: p.name, code: codes[p.id].code, percent: codes[p.id].percent, commission: Number(p.commission_percent) || 0 }));
+  if (!cards.length) { $("#status").textContent = "No influencer with a checkout code was found."; return; }
+  render(cards);
+}
+
 requireAdmin().then(() => {
   $("#tips").innerHTML = TIPS.letter;
+  if (GIFT) {
+    document.title = "Print influencer gift cards · MINI TWIN Admin";
+    $(".bar h1").textContent = "Print influencer gift cards";
+    $(".bar .note").innerHTML = "Same card, worded as a gift, with each influencer's <strong>own checkout code</strong>. No QR, and no new codes are created. <strong>Click any text on a card to edit it</strong> before printing, for example to add a personal line.";
+    $(".bar a.back").href = "discounts.html#gift-cards"; $(".bar a.back").textContent = "← Back to Discounts";
+    $("#count").closest("label").hidden = true; $("#create").hidden = true; $("#reprint").hidden = true;
+    $('.bar a[href^="discounts.html#card-codes"]').hidden = true;
+    $("#layout").addEventListener("change", () => { if (current.length) render(current); });
+    $("#print").addEventListener("click", () => print());
+    return loadGifts();
+  }
   $("#create").addEventListener("click", async () => {
     const n = Number($("#count").value);
     if (!(Number.isInteger(n) && n >= 1 && n <= 80)) return toast("Choose 1 to 80 cards");
