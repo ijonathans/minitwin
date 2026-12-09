@@ -610,3 +610,13 @@ details[open] summary::after { transform: rotate(45deg); }
 }
 /* On narrow phones with motion off, show only the deal */
 @media (prefers-reduced-motion: reduce) and (max-width: 600px) { .promo-group .promo-item:nth-child(n+2) { display: none; } }
+
+/* Address autocomplete (2026-12-08): Google suggestions under "Street address" on checkout */
+.addr-ac { position: relative; display: grid; gap: .3rem; }
+.addr-list { position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 4px); list-style: none; margin: 0; padding: .3rem 0 .2rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 28px rgba(24, 62, 44, .14); max-height: min(60vh, 360px); overflow-y: auto; }
+.addr-list [role="option"] { display: grid; gap: .1rem; min-height: 44px; align-content: center; padding: .55rem .9rem; cursor: pointer; line-height: 1.3; }
+.addr-list [role="option"]:hover, .addr-list [aria-selected="true"] { background: var(--chalk-2); }
+.addr-main { font-weight: 600; font-size: .95rem; overflow-wrap: break-word; }
+.addr-sub { font-size: .85rem; color: var(--ink-soft); overflow-wrap: break-word; }
+.addr-credit { margin-top: .2rem; padding: .35rem .9rem .15rem; border-top: 1px solid var(--line); font-size: .75rem; color: var(--ink-soft); text-align: right; }
+.addr-hint { color: var(--clay); opacity: 1; font-weight: 500; }
