@@ -1,7 +1,7 @@
 // Catalog. Live data comes from Supabase (edit it in /admin/products.html).
 // The values below are only a fallback if the database can't be reached.
 // Prices in USD. Requires supabase-client.js loaded first.
-const SHIPPING = { flat: 6.99, freeOver: 60 };
+const SHIPPING = { flat: 6.99, freeOver: 50 };
 
 const VARIANTS = {
   strings: ["Natural", "White", "Yellow", "Red", "Black"],

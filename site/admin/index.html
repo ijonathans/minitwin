@@ -69,7 +69,9 @@ const one = v => Array.isArray(v) ? v[0] : v;
 const codeState = c => !c ? null : c.used_at ? "used" : c.expires_at && new Date(c.expires_at) < new Date() ? "expired" : "unused";
 
 async function load() {
-  let q = sb.from("orders").select(ORDER_SELECT).in("status", FILTERS[filter]);
+  // To do = paid + printing, plus manual orders not paid yet (a friend told you they want one; 2026-12-10).
+  let q = sb.from("orders").select(ORDER_SELECT);
+  q = filter === "active" ? q.or("status.in.(paid,printing),and(status.eq.pending_payment,is_manual.eq.true)") : q.in("status", FILTERS[filter]);
   if (storeFilter === "none") q = q.is("store_id", null);
   else if (storeFilter && influencers[storeFilter]) q = q.or(`affiliate_id.eq.${storeFilter},influencer_id.eq.${storeFilter}`);
   else if (storeFilter) q = q.eq("store_id", storeFilter);
@@ -104,7 +106,7 @@ function draw() {
   const list = visible();
   $("#rows").innerHTML = list.length ? list.map(o => `
     <tr class="clickable" data-id="${o.id}" tabindex="0">
-      <td data-label="Order"><strong>MT-${o.order_number}</strong>${o.order_items.some(i => i.photo_path) ? ' <span class="muted" style="font-size:.8rem">· photo</span>' : ""}${o.is_gift ? `<span class="src-badge gift" title="Free order for an influencer">🎁 Gifted${influencers[o.influencer_id] ? ` · ${esc(handleOf(influencers[o.influencer_id]))}` : ""}</span>` : ""}${o.is_manual ? `<span class="src-badge" title="Entered by hand (offline sale)">Manual${o.payment_method ? ` · ${esc(o.payment_method)}` : ""}</span>` : ""}${o.affiliate_id ? `<span class="src-badge" title="Used this influencer's code">${esc(handleOf(influencers[o.affiliate_id]) || "Influencer code")}</span>` : ""}${o.store ? `<span class="src-badge" title="${o.is_manual ? "Sold through this shop" : o.store.kind === "influencer" ? "Ordered through this influencer's link" : "Ordered through this shop's QR code"}">${esc(o.store.kind === "influencer" ? handleOf(o.store) || o.store.name : o.store.name)}</span>` : ""}${o.discount_code ? `<span class="src-badge" title="Used a thank-you code">−${usd(o.discount_cents)}</span>` : ""}</td>
+      <td data-label="Order"><strong>MT-${o.order_number}</strong>${o.order_items.some(i => i.photo_path) ? ' <span class="muted" style="font-size:.8rem">· photo</span>' : ""}${o.is_gift ? `<span class="src-badge gift" title="Free order for an influencer">🎁 Gifted${influencers[o.influencer_id] ? ` · ${esc(handleOf(influencers[o.influencer_id]))}` : ""}</span>` : ""}${o.is_manual ? `<span class="src-badge" title="Entered by hand (offline sale)">Manual${o.status === "pending_payment" ? " · Not paid" : o.payment_method ? ` · ${esc(o.payment_method)}` : ""}</span>` : ""}${o.affiliate_id ? `<span class="src-badge" title="Used this influencer's code">${esc(handleOf(influencers[o.affiliate_id]) || "Influencer code")}</span>` : ""}${o.store ? `<span class="src-badge" title="${o.is_manual ? "Sold through this shop" : o.store.kind === "influencer" ? "Ordered through this influencer's link" : "Ordered through this shop's QR code"}">${esc(o.store.kind === "influencer" ? handleOf(o.store) || o.store.name : o.store.name)}</span>` : ""}${o.discount_code ? `<span class="src-badge" title="Used a thank-you code">−${usd(o.discount_cents)}</span>` : ""}</td>
       <td data-label="Date">${fmtDate(o.paid_at || o.created_at)}</td>
       <td data-label="Customer">${esc(o.customer_name || "—")}<br><span class="muted" style="font-size:.8rem">${esc(o.email || "")}</span></td>
       <td data-label="Items">${o.order_items.reduce((n, i) => n + i.qty, 0)}</td>
@@ -167,7 +169,7 @@ async function openOrder(id) {
       ${o.discount_cents && !o.is_gift && !(o.is_manual && !o.discount_code) ? `<div class="item-row"><div>Discount: code ${esc(o.discount_code)} <span class="muted" style="font-size:.85rem">(${codeFrom.data?.kind === "promo" ? `promo code · <a href="discounts.html">Discounts</a>` : codeFrom.data?.kind === "affiliate" ? `influencer code · <a href="influencers.html">Influencers</a>` : `from ${orderLink(fromOrder)}`})</span></div><div>−${usd(o.discount_cents)}</div></div>` : ""}
       <div class="item-row"><div>Shipping</div><div>${o.shipping_cents ? usd(o.shipping_cents) : "Free"}</div></div>
       <div class="item-row"><div><strong>Total</strong></div><div><strong>${usd(o.total_cents)}</strong></div></div>
-      <div style="margin-top:.5rem">${o.is_manual ? `<span class="muted" style="font-size:.9rem">Entered by hand · paid with <strong>${esc(o.payment_method || "—")}</strong></span>` : stripeLink(o)}</div></div>
+      <div style="margin-top:.5rem">${o.is_manual ? `<span class="muted" style="font-size:.9rem">Entered by hand · ${o.status === "pending_payment" ? "<strong>not paid yet</strong>" : `paid with <strong>${esc(o.payment_method || "—")}</strong>`}</span>` : stripeLink(o)}</div></div>
     ${o.store ? `<div><h3>Source</h3><p>${o.store.kind === "influencer"
       ? `Ordered through <strong>${esc(o.store.name)}</strong>'s link · <a href="influencers.html">Influencers</a>`
       : o.is_manual ? `Sold through <strong>${esc(o.store.name)}</strong> · <a href="stores.html">Stores</a>` : `Ordered through <strong>${esc(o.store.name)}</strong>'s QR code · <a href="stores.html">Stores</a>`}</p></div>` : ""}
@@ -176,12 +178,21 @@ async function openOrder(id) {
     ${o.status === "shipped" ? reviewHTML(o, review) : ""}
     ${codeHTML}
     <div><h3>Customer</h3><p>${esc(o.customer_name || "—")}<br>${o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ""}${o.phone ? `<br>${esc(o.phone)}` : ""}</p></div>
-    ${o.status === "pending_payment" ? `<div><h3>Payment reminder</h3><div class="code-card">
+    ${o.status === "pending_payment" && o.is_manual ? `<div><h3>Mark as paid</h3><form class="code-card" id="mark-paid" novalidate>
+      <div class="muted" style="font-size:.9rem">Not paid yet, so it isn't in your revenue. When they pay, record it here.</div>
+      <div class="gift-grid">
+        <label class="fld">Paid with<input name="payment_method" maxlength="40" placeholder="e.g. Cash, Venmo, Zelle"></label>
+        <label class="fld">Payment date<input name="paid_on" type="date" value="${localDay()}" max="${localDay()}"></label>
+      </div>
+      ${o.shipping_address ? "" : `<label class="check"><input type="checkbox" name="handed"> Already handed over <span class="muted">(marks it Shipped)</span></label>`}
+      <div class="row"><button class="btn btn-sm btn-green" id="mark-paid-btn">Mark as paid</button></div>
+    </form></div>` : ""}
+    ${o.status === "pending_payment" && !o.is_manual ? `<div><h3>Payment reminder</h3><div class="code-card">
       <div class="muted" style="font-size:.9rem">${o.reminder_sent_at ? `Reminder sent ${fmtDate(o.reminder_sent_at)}.` : "Not sent yet."} The email comes from hello@minitwin.store with a link that opens payment for this exact order.</div>
       <div class="row"><button type="button" class="btn btn-sm btn-green" id="send-reminder" ${o.email ? "" : "disabled"}>${o.reminder_sent_at ? "Send reminder again" : "Send payment reminder"}</button></div>
       ${o.email ? "" : `<div class="muted" style="font-size:.85rem">No customer email on this order.</div>`}
     </div></div>` : ""}
-    <div><h3>Ship to</h3><p>${[a.line1, a.line2, [a.city, a.state, a.postal_code].filter(Boolean).join(" "), a.country].filter(Boolean).map(esc).join("<br>") || (o.is_manual ? "Handed over in person" : "—")}</p></div>
+    <div><h3>Ship to</h3><p>${[a.line1, a.line2, [a.city, a.state, a.postal_code].filter(Boolean).join(" "), a.country].filter(Boolean).map(esc).join("<br>") || (o.is_manual ? (o.status === "pending_payment" ? "Pick up / hand over in person" : "Handed over in person") : "—")}</p></div>
     ${o.notes ? `<div><h3>Customer notes</h3><p style="white-space:pre-wrap">${esc(o.notes)}</p></div>` : ""}
     <form class="form card-box" id="edit">
       <label>Status<select name="status">${STATUSES.map(s => `<option value="${s}" ${s === o.status ? "selected" : ""}>${STATUS_LABEL[s]}</option>`).join("")}</select></label>
@@ -207,6 +218,21 @@ async function openOrder(id) {
     </form>`;
 
   $("#copy-code")?.addEventListener("click", () => copyText(tk.code, "Code copied"));
+  // Manual order that wasn't paid yet: record the payment (counts in revenue from the payment date).
+  $("#mark-paid")?.addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = e.target, pm = f.elements.payment_method.value.trim().replace(/[<>]/g, "").slice(0, 40), day = f.elements.paid_on.value, today = localDay();
+    if (!pm) return toast("Enter how they paid (e.g. Cash, Venmo)"), f.elements.payment_method.focus();
+    if (!day || day > today) return toast("Pick the payment date (today or earlier)");
+    const at = day === today ? new Date().toISOString() : `${day}T17:00:00Z`; // earlier day = noon Eastern, like + Manual order
+    const handed = !!f.elements.handed?.checked;
+    const patch = { status: handed ? "shipped" : "paid", payment_method: pm, paid_at: at, ...(handed && !o.shipped_at ? { shipped_at: at } : {}) };
+    const btn = $("#mark-paid-btn"); btn.disabled = true; btn.textContent = "Saving…";
+    const { error } = await sb.from("orders").update(patch).eq("id", o.id).eq("status", "pending_payment");
+    if (error) { btn.disabled = false; btn.textContent = "Mark as paid"; return toast(error.message); }
+    toast(`MT-${o.order_number} marked as paid${handed ? " and handed over" : ""}`);
+    await load(); openOrder(o.id);
+  });
   $("#send-review")?.addEventListener("click", async e => {
     // First click sends the review request; after that the button sends the "A quick favor?" reminder (one-tap stars).
     const reminder = !!o.review_email_at;
@@ -337,6 +363,7 @@ async function openOrder(id) {
     if (notify && !o.email) { toast("This order has no customer email, so no shipping email can be sent."); }
     const patch = { status: f.status, tracking_number: num || null, carrier: num ? (f.carrier || detectCarrier(num) || "other") : null, admin_notes: f.admin_notes || null };
     if (shipped && !o.shipped_at) patch.shipped_at = new Date().toISOString();
+    if (PAID.includes(f.status) && !o.paid_at) patch.paid_at = new Date().toISOString(); // so it counts in revenue
     const btn = $("#save-order"); btn.disabled = true; btn.textContent = "Saving…";
     // Upload any new shipping photos first, then save their paths on the order.
     const uploaded = [];
@@ -557,7 +584,7 @@ async function openManualForm() {
   history.replaceState(null, "", location.pathname + location.search);
   $("#p-title").textContent = "New manual order";
   $("#p-body").innerHTML = `<form class="form" id="manual-new" novalidate>
-    <p class="muted" style="margin:0">For a sale outside the website (in person, cash, Venmo…). No card is charged. It counts in revenue and Analytics like an online order, on the sale date.</p>
+    <p class="muted" style="margin:0">For a sale outside the website (in person, cash, Venmo…). No card is charged. Paid orders count in revenue and Analytics like an online order, on the sale date. "Not paid yet" orders (someone told you they want one) wait in To do as Pending payment until you mark them paid.</p>
     <h3>Customer</h3>
     <div class="gift-grid">
       <label class="fld wide">Name<input name="name" autocomplete="off" maxlength="100" required></label>
@@ -568,9 +595,13 @@ async function openManualForm() {
     <div id="man-items">${giftItemHTML(c, 1, "Racquet", true)}</div>
     <div><button type="button" class="btn btn-sm btn-ghost" id="man-add-item">+ Add another racquet</button></div>
     <h3>Payment</h3>
+    <div class="man-delivery">
+      <label class="check"><input type="radio" name="paid" value="yes" checked> Paid now</label>
+      <label class="check"><input type="radio" name="paid" value="no"> Not paid yet <span class="muted">(they told me they want one)</span></label>
+    </div>
     <div class="gift-grid">
-      <label class="fld">Paid with<input name="payment_method" maxlength="40" required placeholder="e.g. Cash, Venmo, Zelle"></label>
-      <label class="fld">Sale date<input name="sold_on" type="date" value="${today}" max="${today}" required></label>
+      <label class="fld paid-only">Paid with<input name="payment_method" maxlength="40" required placeholder="e.g. Cash, Venmo, Zelle"></label>
+      <label class="fld paid-only">Sale date<input name="sold_on" type="date" value="${today}" max="${today}" required></label>
       <label class="fld">Discount ($)<input name="discount" inputmode="decimal" placeholder="0.00"></label>
       <label class="fld ship-only" hidden>Shipping ($)<input name="shipping" inputmode="decimal" placeholder="0.00"></label>
       ${shops.length ? `<label class="fld wide">Sold through (optional)<select name="store_id"><option value="">No shop</option>${shops.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select></label>` : ""}
@@ -578,7 +609,7 @@ async function openManualForm() {
     <div class="item-row"><div><strong>Total</strong> <span class="muted" id="man-breakdown" style="font-size:.85rem"></span></div><div><strong id="man-total">$0.00</strong></div></div>
     <h3>Delivery</h3>
     <div class="man-delivery">
-      <label class="check"><input type="radio" name="delivery" value="pickup" checked> Handed over in person <span class="muted">(marks it Shipped)</span></label>
+      <label class="check"><input type="radio" name="delivery" value="pickup" checked> <span id="man-pickup-label">Handed over in person</span> <span class="muted" id="man-pickup-hint">(marks it Shipped)</span></label>
       <label class="check"><input type="radio" name="delivery" value="ship"> Ship it to them <span class="muted">(goes to To do)</span></label>
     </div>
     <div class="gift-grid ship-only" hidden>
@@ -612,6 +643,7 @@ async function openManualForm() {
       file: fs.querySelector('[name="photo"]').files[0] || null, needsPhoto: fs.querySelector('[name="product_id"]').selectedOptions[0]?.dataset.photo === "1" };
   });
   const ship = () => form.querySelector('[name="delivery"]:checked').value === "ship";
+  const paidNow = () => form.querySelector('[name="paid"]:checked').value === "yes";
   const recalc = () => {
     const ls = lines(), n = ls.reduce((a, l) => a + (l.qty || 0), 0), sub = ls.reduce((a, l) => a + (Number.isFinite(l.price) ? l.price : 0) * (l.qty || 0), 0);
     const d = toCents(el("discount").value), sh = ship() ? toCents(el("shipping").value) : 0;
@@ -622,8 +654,11 @@ async function openManualForm() {
   const syncDelivery = () => {
     form.querySelectorAll(".ship-only").forEach(x => x.hidden = !ship());
     const hasEmail = !!el("email").value.trim();
-    el("send_receipt").disabled = !hasEmail; if (!hasEmail) el("send_receipt").checked = false;
-    $("#man-receipt-label").innerHTML = `Email them the order confirmation${hasEmail ? "" : ` <span class="muted">(add their email first)</span>`}`;
+    el("send_receipt").disabled = !hasEmail || !paidNow(); if (!hasEmail || !paidNow()) el("send_receipt").checked = false;
+    $("#man-receipt-label").innerHTML = `Email them the order confirmation${!paidNow() ? ` <span class="muted">(only for paid orders)</span>` : hasEmail ? "" : ` <span class="muted">(add their email first)</span>`}`;
+    form.querySelectorAll(".paid-only").forEach(x => x.hidden = !paidNow());
+    $("#man-pickup-label").textContent = paidNow() ? "Handed over in person" : "Pick up / hand over in person";
+    $("#man-pickup-hint").textContent = paidNow() ? "(marks it Shipped)" : "(waits in To do until they pay)";
     recalc();
   };
   const renumber = () => [...items.children].forEach((fs, i) => fs.querySelector("legend").textContent = `Racquet ${i + 1}`);
@@ -633,7 +668,7 @@ async function openManualForm() {
   $$(".gift-item", items).forEach(fs => syncItem(fs));
   $("#man-add-item").addEventListener("click", () => { items.insertAdjacentHTML("beforeend", giftItemHTML(c, items.children.length + 1, "Racquet", true)); syncItem(items.lastElementChild); recalc(); });
   form.addEventListener("input", e => { if (["discount", "shipping"].includes(e.target.name)) recalc(); if (e.target.name === "email") syncDelivery(); });
-  form.addEventListener("change", e => { if (e.target.name === "delivery") syncDelivery(); });
+  form.addEventListener("change", e => { if (e.target.name === "delivery" || e.target.name === "paid") syncDelivery(); });
   syncDelivery();
 
   form.addEventListener("submit", async e => {
@@ -646,9 +681,10 @@ async function openManualForm() {
     if (badPrice >= 0) return toast(`Racquet ${badPrice + 1}: price should be a dollar amount, e.g. 25.00`);
     const discount = toCents(f.discount), shipping = shipIt ? toCents(f.shipping) : 0;
     if (!Number.isFinite(discount) || !Number.isFinite(shipping)) return toast("Discount and shipping should be dollar amounts, e.g. 5.00");
-    if (!(f.payment_method || "").trim()) return toast("Enter how they paid (e.g. Cash, Venmo)"), el("payment_method").focus();
-    if (!f.sold_on) return toast("Pick the sale date");
-    if (f.sold_on > today) return toast("The sale date can't be in the future");
+    const paid = paidNow();
+    if (paid && !(f.payment_method || "").trim()) return toast("Enter how they paid (e.g. Cash, Venmo)"), el("payment_method").focus();
+    if (paid && !f.sold_on) return toast("Pick the sale date");
+    if (paid && f.sold_on > today) return toast("The sale date can't be in the future");
     if (shipIt && (!(f.line1 || "").trim() || !(f.city || "").trim() || !(f.state || "").trim() || !(f.postal_code || "").trim())) return toast("Enter the full shipping address");
     const noPhoto = ls.findIndex(l => l.needsPhoto && !l.file);
     if (noPhoto >= 0 && !confirm(`Racquet ${noPhoto + 1} usually needs a racquet photo. Create the order without it?`)) return;
@@ -661,8 +697,9 @@ async function openManualForm() {
       customer: { name: f.name, email: f.email, phone: f.phone }, delivery: shipIt ? "ship" : "pickup",
       address: shipIt ? { line1: f.line1, line2: f.line2, city: f.city, state: f.state, postal_code: f.postal_code } : null,
       items: ls.map((l, i) => ({ product_id: l.product_id, racquet: l.racquet || null, qty: l.qty, unit_price_cents: l.price, strings: l.strings, grip_brand: l.grip_brand, grip: l.grip, finish: l.finish, photo: blobs[i] ? { type: "image/jpeg" } : undefined })),
-      discount_cents: discount, shipping_cents: shipping, payment_method: f.payment_method, sold_on: f.sold_on === today ? "today" : f.sold_on,
-      store_id: f.store_id || null, notes: f.notes, send_receipt: shipIt && !!f.send_receipt,
+      discount_cents: discount, shipping_cents: shipping, paid,
+      ...(paid ? { payment_method: f.payment_method, sold_on: f.sold_on === today ? "today" : f.sold_on } : {}),
+      store_id: f.store_id || null, notes: f.notes, send_receipt: paid && shipIt && !!f.send_receipt,
     } });
     let msg = data?.error;
     if (error && !msg) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }
@@ -722,7 +759,7 @@ requireAdmin().then(async () => {
       `MT-${o.order_number}`, STATUS_LABEL[o.status] + (o.is_gift ? " (gifted)" : o.is_manual ? " (manual)" : ""), o.created_at, o.paid_at, o.is_gift ? `Gift: ${handleOf(influencers[o.influencer_id]) || "influencer"}` : o.affiliate_id ? `Code: ${handleOf(influencers[o.affiliate_id]) || "influencer"}` : o.store?.name || "", o.customer_name, o.email, o.phone,
       [a.line1, a.line2].filter(Boolean).join(", "), a.city, a.state, a.postal_code, a.country,
       o.order_items.map(i => `${i.qty}x ${i.product_name} (strings ${showOpt(i.strings)} / grip ${i.grip_brand ? `${showOpt(i.grip_brand)} ` : ""}${showOpt(i.grip)}${i.finish && i.finish !== "Standard" ? ` / ${i.finish}` : ""})`).join("; "),
-      (o.subtotal_cents / 100).toFixed(2), o.discount_code || "", (o.discount_cents / 100).toFixed(2), (o.shipping_cents / 100).toFixed(2), (o.total_cents / 100).toFixed(2), o.is_manual ? o.payment_method || "Manual" : o.is_gift ? "" : "Stripe", o.commission_cents != null ? (o.commission_cents / 100).toFixed(2) : "",
+      (o.subtotal_cents / 100).toFixed(2), o.discount_code || "", (o.discount_cents / 100).toFixed(2), (o.shipping_cents / 100).toFixed(2), (o.total_cents / 100).toFixed(2), o.is_manual ? (o.status === "pending_payment" ? "Not paid" : o.payment_method || "Manual") : o.is_gift ? "" : "Stripe", o.commission_cents != null ? (o.commission_cents / 100).toFixed(2) : "",
       one(o.thanks)?.code || "", o.tracking_number, o.notes]; }),
   ]));
   const giftFor = new URLSearchParams(location.search).get("gift");

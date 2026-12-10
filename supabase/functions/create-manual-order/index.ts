@@ -1,9 +1,11 @@
 // POST (admin only: "+ Manual order" in Admin → Orders), added 2026-12-09
 // { customer: { name, email?, phone? }, delivery: "pickup" | "ship", address?: { line1, line2?, city, state, postal_code },
 //   items: [{ product_id, racquet?, strings, grip, grip_brand?, finish, qty, unit_price_cents?, photo?: { type } }],
-//   discount_cents?, shipping_cents?, payment_method, sold_on ("today" | YYYY-MM-DD), store_id?, notes?, send_receipt? }
+//   discount_cents?, shipping_cents?, paid? (default true), payment_method, sold_on ("today" | YYYY-MM-DD), store_id?, notes?, send_receipt? }
 // Records an offline sale (cash, Venmo…). No Stripe. It counts as revenue like an online order: status is "paid"
 // (ship) or "shipped" (handed over in person), and paid_at is the sale date. Optional receipt email (ship only).
+// paid: false (2026-12-10) = someone told Jonathan they want one but hasn't paid: status "pending_payment", no
+// paid_at / payment_method, no receipt. Admin → Orders shows it in To do and has "Mark as paid".
 // Returns { order_id, order_number, uploads: [{ index, path, token }] }.
 import { admin, cors, env, hybridStrings, json } from "../_shared/util.ts";
 import { orderConfirmation } from "../_shared/email.ts";
@@ -58,13 +60,14 @@ Deno.serve(async (req) => {
     address = { line1, line2: line2 || null, city, state, postal_code: zip, country: "US" };
   }
 
-  // Payment + date
-  const payment = s(b?.payment_method, 40).replace(/[<>]/g, "");
-  if (!payment) return json({ error: "Enter how they paid (e.g. Cash, Venmo)." }, 400, h);
+  // Payment + date (only for paid orders)
+  const paid = b?.paid !== false;
+  const payment = paid ? s(b?.payment_method, 40).replace(/[<>]/g, "") : "";
+  if (paid && !payment) return json({ error: "Enter how they paid (e.g. Cash, Venmo)." }, 400, h);
   // sold_on: "today" (admin's own today) → now; an earlier day "YYYY-MM-DD" → noon Eastern that day.
   const day = s(b?.sold_on, 10);
   let paidAt: string;
-  if (day === "today") paidAt = new Date().toISOString();
+  if (!paid || day === "today") paidAt = new Date().toISOString(); // unpaid: only used as the created date
   else {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || isNaN(Date.parse(day))) return json({ error: "Pick the sale date." }, 400, h);
     paidAt = `${day}T17:00:00Z`;
@@ -115,8 +118,8 @@ Deno.serve(async (req) => {
   const notes = typeof b?.notes === "string" && b.notes.trim() ? b.notes.trim().slice(0, 2000) : null;
 
   const { data: order, error: oErr } = await db.from("orders").insert({
-    status: ship ? "paid" : "shipped", is_manual: true, payment_method: payment, store_id: storeId,
-    created_at: paidAt, paid_at: paidAt, shipped_at: ship ? null : paidAt,
+    status: !paid ? "pending_payment" : ship ? "paid" : "shipped", is_manual: true, payment_method: payment || null, store_id: storeId,
+    created_at: paidAt, paid_at: paid ? paidAt : null, shipped_at: paid && !ship ? paidAt : null,
     notes, subtotal_cents: subtotal, discount_cents: discount, shipping_cents: shipping, total_cents: total,
     email: email || null, customer_name: name, phone: phone || null, shipping_address: address,
   }).select("*").single();
@@ -139,7 +142,7 @@ Deno.serve(async (req) => {
 
   // Optional receipt (only for orders we ship: the confirmation email talks about shipping).
   let receipt = false;
-  if (b?.send_receipt && ship && email) {
+  if (b?.send_receipt && paid && ship && email) {
     const key = env("RESEND_API_KEY"), from = env("FROM_EMAIL"), adminTo = env("ADMIN_EMAIL");
     const site = env("SITE_URL").split(",")[0].trim().replace(/\/$/, "");
     if (key && from) {

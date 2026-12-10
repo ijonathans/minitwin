@@ -330,3 +330,13 @@ body.has-savebar main { padding-bottom: 7rem; }
 .swb-form .btn { min-height: 40px; }
 .swb-brand { padding: .8rem 1.1rem; display: grid; gap: .6rem; justify-items: start; }
 @media (pointer: coarse) { .swb-x { width: 40px; height: 40px; } .swb-chip { min-height: 44px; } }
+
+/* Swatch field (2026-12-10): a small color square + code box beside the label, instead of a stretched color bar.
+   ".fld input { width: 100% }" is more specific than .hex-pick, so these rules are scoped to .hex-wrap. */
+.hex-wrap input[name=label] { flex: 1 1 8rem; min-width: 6rem; }
+.hex-wrap .hex-pick { width: 34px !important; height: 34px; min-height: 34px; padding: 3px; flex: 0 0 34px; border-radius: 8px; border: 1px solid #d9d2c3; background: #fff; }
+.hex-wrap .hex-pick::-webkit-color-swatch-wrapper { padding: 0; }
+.hex-wrap .hex-pick::-webkit-color-swatch { border: 0; border-radius: 5px; }
+.hex-wrap .hex-pick::-moz-color-swatch { border: 0; border-radius: 5px; }
+.hex-wrap .hex-text { width: 6.5rem !important; flex: 0 0 6.5rem; min-width: 0; }
+@media (max-width: 520px) { .hex-wrap .hex-text { width: 5.5rem !important; flex-basis: 5.5rem; } }
