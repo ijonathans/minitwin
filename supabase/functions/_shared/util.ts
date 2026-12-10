@@ -22,6 +22,22 @@ export function cors(req: Request) {
   };
 }
 
+// Hybrid strings (2026-12-10): "Hybrid: <mains> mains / <crosses> crosses". Each color is a listed string color
+// or one the customer typed (saved as "Gold (custom)"). Returns the cleaned option, or undefined if it isn't a hybrid.
+export function hybridStrings(v: unknown, stringLabels: string[]) {
+  if (typeof v !== "string") return undefined;
+  const m = v.replace(/\s+/g, " ").trim().match(/^Hybrid: (.+?) mains \/ (.+?) crosses$/);
+  if (!m) return undefined;
+  const part = (x: string) => {
+    const t = x.replace(/[<>]/g, "").trim();
+    if (stringLabels.includes(t)) return t;
+    const typed = t.replace(/^Other:\s*/, "").replace(/\s*\(custom\)$/, "").trim().slice(0, 40);
+    return typed ? `${typed} (custom)` : "";
+  };
+  const mains = part(m[1]), crosses = part(m[2]);
+  return mains && crosses ? { label: `Hybrid: ${mains} mains / ${crosses} crosses`, extra_cents: 0 } : undefined;
+}
+
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { ...headers, "Content-Type": "application/json" } });
 

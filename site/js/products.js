@@ -15,6 +15,11 @@ const VARIANTS = {
 const swatchHex = (kind, label, brand) => kind === "grip"
   ? (VARIANTS.hex.grip[`${brand || ""}|${label}`] ?? VARIANTS.hex.grip[`|${label}`] ?? null)
   : (VARIANTS.hex.strings[label] ?? null);
+// Hybrid strings (2026-12-10): one color for the mains, another for the crosses.
+// Saved as one value: "Hybrid: Black mains / White crosses" (a typed color shows as "Gold (custom)").
+const HYBRID = "Hybrid";
+const hybridOf = (mains, crosses) => `Hybrid: ${mains} mains / ${crosses} crosses`;
+const parseHybrid = v => { const m = typeof v === "string" && /^Hybrid: (\S.{0,59}) mains \/ (\S.{0,59}) crosses$/.exec(v); return m ? { mains: m[1], crosses: m[2] } : null; };
 // Grip colors offered for a brand: that brand's own colors first, then the every-brand colors.
 const gripColors = brand => [...new Set([...(VARIANTS.gripByBrand[brand] || []), ...VARIANTS.grip])];
 // Product page links use the name, not the id (ids contain racquet brand names): "Red Spin 2026" -> "red-spin-2026".

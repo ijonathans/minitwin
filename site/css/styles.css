@@ -620,3 +620,37 @@ details[open] summary::after { transform: rotate(45deg); }
 .addr-sub { font-size: .85rem; color: var(--ink-soft); overflow-wrap: break-word; }
 .addr-credit { margin-top: .2rem; padding: .35rem .9rem .15rem; border-top: 1px solid var(--line); font-size: .75rem; color: var(--ink-soft); text-align: right; }
 .addr-hint { color: var(--clay); opacity: 1; font-weight: 500; }
+
+/* Hybrid strings (2026-12-10): the Hybrid swatch is a little string bed (mains up and down, crosses side to side);
+   picking it opens Mains and Crosses rows under the string colors. product.js sets --mains / --crosses from the picks. */
+.sw-hybrid .sw-dot { --mains: #1c1c1c; --crosses: #f6f5ef;
+  background: repeating-linear-gradient(90deg, var(--mains) 0 3px, transparent 3px 7px), repeating-linear-gradient(0deg, var(--crosses) 0 3px, #d9d4c6 3px 7px); }
+.hybrid-box { display: grid; gap: 1rem; margin-top: .4rem; padding: .9rem 1rem 1rem; border-left: 3px solid var(--green); background: var(--chalk-2); border-radius: 0 10px 10px 0; }
+.sw-sub legend { margin-bottom: .45rem; }
+.sw-hint { font-weight: 400; color: var(--ink-soft); }
+@media (max-width: 599px) { .hybrid-box { padding: .8rem .75rem .9rem; } }
+
+/* "Add to cart" window on the Racquets page (2026-12-10): a centered card on laptops, a sheet from the bottom on phones.
+   Photo + name on top, the string + grip picker scrolls in the middle, How many + Add to bag stay at the bottom. */
+.pick-modal { border: 0; padding: 0; background: transparent; width: min(560px, calc(100vw - 2rem)); max-height: min(88svh, 860px); margin: auto; overflow: visible; color: var(--ink); }
+.pick-modal::backdrop { background: rgba(24, 62, 44, .45); }
+.pick-modal[open] { display: flex; }
+.pm-card { display: flex; flex-direction: column; width: 100%; max-height: inherit; background: var(--surface); border-radius: 18px; box-shadow: 0 24px 70px rgba(24, 62, 44, .25); overflow: hidden; }
+.pm-head { display: grid; grid-template-columns: 72px 1fr auto; gap: .9rem; align-items: center; padding: 1rem 1rem .9rem 1.2rem; border-bottom: 1px solid var(--line); }
+.pm-photo { width: 72px; height: 90px; object-fit: cover; object-position: 50% 50%; border-radius: 10px; background: var(--chalk-2); }
+.pm-title { min-width: 0; display: grid; gap: .15rem; }
+.pm-title h2 { font-size: clamp(1.25rem, 3vw, 1.5rem); margin: 0; line-height: 1.15; overflow-wrap: break-word; outline: none; }
+.pm-link { font-size: .85rem; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; justify-self: start; }
+.pm-close { align-self: start; }
+.pm-body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 1.1rem 1.2rem 1.2rem; }
+.pm-foot { display: grid; gap: .75rem; padding: .9rem 1.2rem 1.1rem; border-top: 1px solid var(--line); background: var(--surface); }
+.pm-msg { margin: 0; color: var(--clay); font-weight: 600; font-size: .9rem; }
+@media (max-width: 599px) {
+  .pick-modal { width: 100vw; max-width: 100vw; max-height: 92svh; margin: auto 0 0; }
+  .pm-card { border-radius: 18px 18px 0 0; }
+  .pm-foot { padding-bottom: max(1.1rem, env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pick-modal[open] .pm-card { animation: pm-in .22s var(--ease, ease-out); }
+  @keyframes pm-in { from { opacity: 0; transform: translateY(14px); } }
+}

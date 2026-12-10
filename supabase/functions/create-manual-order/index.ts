@@ -5,7 +5,7 @@
 // Records an offline sale (cash, Venmo…). No Stripe. It counts as revenue like an online order: status is "paid"
 // (ship) or "shipped" (handed over in person), and paid_at is the sale date. Optional receipt email (ship only).
 // Returns { order_id, order_number, uploads: [{ index, path, token }] }.
-import { admin, cors, env, json } from "../_shared/util.ts";
+import { admin, cors, env, hybridStrings, json } from "../_shared/util.ts";
 import { orderConfirmation } from "../_shared/email.ts";
 
 const MAX_LINES = 20, MAX_QTY = 50, MAX_CENTS = 1_000_000;
@@ -86,12 +86,15 @@ Deno.serve(async (req) => {
   if (!products || !options) return json({ error: "Catalog unavailable" }, 503, h);
   const opt = (kind: string, label: unknown) => options.find((o: any) => o.kind === kind && o.label === label);
   const pick = (kind: string, label: unknown) => opt(kind, label) ?? customOpt(label);
+  // Strings may be a hybrid: "Hybrid: Black mains / White crosses" (2026-12-10).
+  const stringLabels = options.filter((o: any) => o.kind === "strings").map((o: any) => o.label);
+  const pickStrings = (v: unknown) => pick("strings", v) ?? hybridStrings(v, stringLabels);
   const finishOpt = (label: unknown) => opt("finish", label) ?? (label == null || label === "" || label === "Standard" ? STANDARD_FINISH : undefined);
 
   const lines: any[] = [];
   for (const [i, it] of items.entries()) {
     const p = products.find((x: any) => x.id === it?.product_id);
-    const st = pick("strings", it?.strings), g = pick("grip", it?.grip), f = finishOpt(it?.finish);
+    const st = pickStrings(it?.strings), g = pick("grip", it?.grip), f = finishOpt(it?.finish);
     const gb = it?.grip_brand == null || it.grip_brand === "" ? null : pick("grip_brand", it.grip_brand);
     const qty = Number(it?.qty);
     if (!p) return json({ error: `Racquet ${i + 1}: pick a product.` }, 400, h);

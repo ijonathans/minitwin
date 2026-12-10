@@ -1,8 +1,9 @@
 // Cart state + drawer. Requires products.js loaded first.
 // Option values are a listed label, or "Other: <text>" when the customer typed their own.
+// Strings can also be a hybrid: "Hybrid: Black mains / White crosses" (see products.js).
 const isOther = v => typeof v === "string" && /^Other: \S/.test(v);
 const okOpt = (list, v) => list.includes(v) || isOther(v);
-const showOpt = v => isOther(v) ? `${v.slice(7)} (custom)` : v;
+const showOpt = v => isOther(v) ? `${v.slice(7)} (custom)` : /^Hybrid: /.test(v || "") ? `Hybrid, ${v.slice(8)}` : v; // "Hybrid, Black mains / White crosses"
 // Partner-shop QR links (?store=slug, remembered 30 days) and thank-you code links (?code=TWIN-XXXXX).
 const STORE_KEY = "minitwin-store", CODE_KEY = "minitwin-code", STORE_DAYS = 30;
 const landing = (() => {
@@ -55,7 +56,7 @@ const Cart = {
   prune() {
     // carts saved before grip brands existed get the default brand (shown in the summary to double-check)
     this.items.forEach(l => { if (!l.opts.grip_brand && VARIANTS.gripBrand.length) l.opts.grip_brand = VARIANTS.gripBrand[0]; });
-    const ok = l => PRODUCTS.some(p => p.id === l.id) && okOpt(VARIANTS.strings, l.opts.strings) && okOpt(gripColors(l.opts.grip_brand), l.opts.grip)
+    const ok = l => PRODUCTS.some(p => p.id === l.id) && (okOpt(VARIANTS.strings, l.opts.strings) || !!parseHybrid(l.opts.strings)) && okOpt(gripColors(l.opts.grip_brand), l.opts.grip)
       && (!l.opts.grip_brand || okOpt(VARIANTS.gripBrand, l.opts.grip_brand))
       && (l.opts.finish === "Standard" || l.opts.finish in VARIANTS.finish);
     const before = this.items.length;

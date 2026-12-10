@@ -41,6 +41,10 @@
   </form>
   <datalist id="brand-list"></datalist>
 
+  <h2>Swatches</h2>
+  <p class="muted" style="margin-bottom:1rem">The string and grip colors customers see, as swatches. Tap <strong>×</strong> to remove a color or <strong>+ Add</strong> to add one; changes go live right away. Past orders keep their colors. Hidden colors (Visible unticked) and renaming, ordering and finishes are in Options below.</p>
+  <div class="swb" id="swatch-board" aria-live="polite"></div>
+
   <h2>Options</h2>
   <p class="muted" style="margin-bottom:1rem">String colors, grip brands, grip colors and finishes customers can choose. Each grip color belongs to one grip brand, or to All brands (shown for every brand). String and grip colors show as color swatches on the product page: set each one's Swatch color (use "clear" for a transparent string, or two codes like #1c1c1c,#dff21f for a two-tone grip). Customers can also pick "Other" and type their own string color, grip brand or grip color. Finishes can add to the price. The default "Standard" finish is built in and always free.</p>
   <div class="opt-list" id="o-rows"></div>
@@ -151,9 +155,45 @@ const firstHex = h => (String(h || "").match(/^#[0-9a-f]{6}/i) || ["#ffffff"])[0
 const hexFields = (hex, label = "") => `<input type="color" class="hex-pick" value="${firstHex(hex)}" title="Pick the swatch color" aria-label="Swatch color${label ? ` for ${esc(label)}` : ""}"><input name="hex" class="hex-text" value="${esc(hex || "")}" placeholder="#rrggbb" maxlength="15" title="Swatch: #rrggbb, two colors like #1c1c1c,#dff21f, or clear (transparent)" aria-label="Swatch code">`;
 const HEX_OK = /^(#[0-9a-f]{6}(,#[0-9a-f]{6})?|clear)$/i;
 
+// ---- Swatch board (2026-12-10): visible string colors, then each grip brand's visible colors, as dots.
+// × removes a color (deletes its option row); + Add opens a small form (name + swatch); + Add grip brand adds a brand.
+let BOARD = [];
+const swDot = h => { const ok = HEX_OK.test(h || "") ? h : ""; if (!ok) return `<span class="sw-dot swb-nohex" aria-hidden="true">?</span>`;
+  if (ok === "clear") return `<span class="sw-clear"><span class="sw-dot" aria-hidden="true"></span></span>`;
+  const [a, b] = ok.split(","); return `<span class="sw-dot" style="background:${b ? `linear-gradient(135deg,${a} 50%,${b} 50%)` : a}" aria-hidden="true"></span>`; };
+function drawBoard(data) {
+  BOARD = data || BOARD;
+  const vis = BOARD.filter(o => o.active);
+  const byKind = k => vis.filter(o => o.kind === k).sort((a, b) => a.sort - b.sort || a.id - b.id);
+  const chip = (o, where) => `<span class="swb-chip" title="${esc(o.label)}${o.hex ? ` · ${esc(o.hex)}` : " · no swatch color yet"}">${swDot(o.hex)}<span class="swb-name">${esc(o.label)}</span>
+      <button type="button" class="swb-x" data-del="${o.id}" data-label="${esc(o.label)}" data-where="${esc(where)}" aria-label="Remove ${esc(o.label)} from ${esc(where)}">×</button></span>`;
+  const row = (title, kind, brand, list, where) => `<div class="swb-row card-box" data-kind="${kind}" data-brand="${esc(brand ?? "")}">
+      <h3 class="swb-title">${esc(title)} <span class="muted">(${list.length})</span></h3>
+      <div class="swb-chips">${list.map(o => chip(o, where)).join("") || `<span class="muted swb-empty">No colors yet</span>`}
+        <button type="button" class="btn btn-sm btn-ghost swb-add">+ Add</button></div>
+      <form class="swb-form" hidden novalidate>
+        <label class="fld">Color name<input name="label" maxlength="40" required placeholder="e.g. Purple"></label>
+        <label class="fld">Swatch<span class="hex-wrap"><input type="color" class="hex-pick" value="#7a3fb8" aria-label="Swatch color"><input name="hex" class="hex-text" value="#7a3fb8" maxlength="15" title="#rrggbb, two colors like #1c1c1c,#dff21f, or clear (transparent)" aria-label="Swatch code"></span></label>
+        <button class="btn btn-sm btn-green">Add</button><button type="button" class="btn btn-sm btn-ghost swb-cancel">Cancel</button>
+      </form></div>`;
+  const grips = byKind("grip"), brands = byKind("grip_brand").map(o => o.label);
+  const everyBrand = grips.filter(o => !o.brand);
+  $("#swatch-board").innerHTML = `
+    ${row("String colors", "strings", null, byKind("strings"), "string colors")}
+    <h3 class="swb-group">Grip colors, by grip brand</h3>
+    ${brands.map(b => row(b, "grip", b, grips.filter(o => o.brand === b), `${b} grip colors`)).join("")}
+    ${everyBrand.length ? row("All brands (shown for every brand)", "grip", "", everyBrand, "grip colors for every brand") : ""}
+    <div class="swb-brand card-box"><button type="button" class="btn btn-sm btn-ghost" id="swb-brand-add">+ Add grip brand</button>
+      <form id="swb-brand-form" class="swb-form" hidden novalidate><label class="fld">Grip brand name<input name="label" maxlength="40" required placeholder="e.g. Tourna Grip XL"></label>
+        <button class="btn btn-sm btn-green">Add brand</button><button type="button" class="btn btn-sm btn-ghost swb-cancel">Cancel</button></form></div>`;
+}
+const refreshBoard = async () => { const { data } = await sb.from("product_options").select("*").order("kind").order("sort"); if (data) drawBoard(data); };
+const nextSort = (kind, brand) => Math.max(0, ...BOARD.filter(o => o.kind === kind && (kind !== "grip" || (o.brand || "") === (brand || ""))).map(o => o.sort || 0)) + 1;
+
 async function loadOptions() {
   const { data, error } = await sb.from("product_options").select("*").order("kind").order("sort");
   if (error) return toast(error.message);
+  drawBoard(data);
   const keep = snapshotDirty("#o-rows");
   // "Standard" finish is built into checkout (always $0), so it isn't listed here and can't be deleted.
   // Grip colors pick their brand (or All brands) instead of a price.
@@ -295,6 +335,7 @@ requireAdmin().then(() => {
     if (brandRenamed) await loadOptions();
     updateSaveBar();
     toast(errors.length ? `Saved ${saved}. Not saved: ${errors[0]}` : `Saved ${saved} change${saved === 1 ? "" : "s"}`);
+    refreshBoard();
   });
 
   $("#discard-all").addEventListener("click", async () => {
@@ -378,7 +419,42 @@ requireAdmin().then(() => {
     if (!confirm(`Delete the option "${label}"?\n\nCustomers won't be able to pick it any more. To hide it for now instead, untick Visible.`)) return;
     const { error } = await sb.from("product_options").delete().eq("id", row.dataset.id);
     if (error) return toast(error.message);
-    row.remove(); updateSaveBar(); toast("Option deleted");
+    row.remove(); updateSaveBar(); toast("Option deleted"); refreshBoard();
+  });
+
+  // ---- swatch board: remove, add a color, add a grip brand
+  $("#swatch-board").addEventListener("click", async e => {
+    const x = e.target.closest(".swb-x");
+    if (x) {
+      if (!confirm(`Remove "${x.dataset.label}" from ${x.dataset.where}?\n\nCustomers won't see it any more. Past orders keep it.`)) return;
+      x.disabled = true;
+      const { error } = await sb.from("product_options").delete().eq("id", x.dataset.del);
+      if (error) { x.disabled = false; return toast(error.message); }
+      toast(`${x.dataset.label} removed`); return loadOptions();
+    }
+    const row = e.target.closest(".swb-row, .swb-brand");
+    if (e.target.closest(".swb-add")) { const f = $(".swb-form", row); f.hidden = false; e.target.hidden = true; $("[name=label]", f).focus(); return; }
+    if (e.target.closest("#swb-brand-add")) { e.target.hidden = true; const f = $("#swb-brand-form"); f.hidden = false; $("[name=label]", f).focus(); return; }
+    if (e.target.closest(".swb-cancel")) { const f = e.target.closest("form"); f.hidden = true; f.reset(); const b = $(".swb-add, #swb-brand-add", row); if (b) b.hidden = false; }
+  });
+  $("#swatch-board").addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = e.target, btn = $("button.btn-green", f), label = (f.elements.label.value || "").replace(/\s+/g, " ").trim();
+    if (!label) return toast("Type a name"), f.elements.label.focus();
+    let rec;
+    if (f.id === "swb-brand-form") rec = { kind: "grip_brand", label, brand: null, hex: null, extra_cents: 0, sort: nextSort("grip_brand") };
+    else {
+      const row = f.closest(".swb-row"), kind = row.dataset.kind, brand = kind === "grip" ? (row.dataset.brand || null) : null;
+      const hex = f.elements.hex.value.trim().toLowerCase();
+      if (!HEX_OK.test(hex)) return toast("Swatch should look like #7a3fb8 (or clear, or two codes like #1c1c1c,#dff21f)"), f.elements.hex.focus();
+      rec = { kind, label, brand, hex, extra_cents: 0, sort: nextSort(kind, brand) };
+    }
+    btn.disabled = true;
+    const { error } = await sb.from("product_options").insert({ ...rec, active: true });
+    btn.disabled = false;
+    if (error) return toast(error.code === "23505" ? `${label} is already there (it may be hidden: see Options below)` : error.message);
+    toast(rec.kind === "grip_brand" ? `${label} added. Now add its colors.` : `${label} added`);
+    loadOptions();
   });
 
   $("#add-option").addEventListener("submit", async e => {

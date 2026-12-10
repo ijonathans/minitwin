@@ -4,7 +4,7 @@
 // Creates a free order for an influencer: no Stripe, no receipt email. Prices come from the database and the
 // full retail value is recorded as the discount, so the total is $0. Status "paid" (shows in To do), paid_at stays
 // empty so gifts never count as revenue. Returns { order_id, order_number, uploads: [{ index, path, token }] }.
-import { admin, cors, json } from "../_shared/util.ts";
+import { admin, cors, hybridStrings, json } from "../_shared/util.ts";
 
 const MAX_LINES = 20, MAX_QTY = 20;
 const PHOTO_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif" };
@@ -66,12 +66,15 @@ Deno.serve(async (req) => {
   if (!products || !options) return json({ error: "Catalog unavailable" }, 503, h);
   const opt = (kind: string, label: unknown) => options.find((o: any) => o.kind === kind && o.label === label);
   const pick = (kind: string, label: unknown) => opt(kind, label) ?? customOpt(label);
+  // Strings may be a hybrid: "Hybrid: Black mains / White crosses" (2026-12-10).
+  const stringLabels = options.filter((o: any) => o.kind === "strings").map((o: any) => o.label);
+  const pickStrings = (v: unknown) => pick("strings", v) ?? hybridStrings(v, stringLabels);
   const finishOpt = (label: unknown) => opt("finish", label) ?? (label == null || label === "" || label === "Standard" ? STANDARD_FINISH : undefined);
 
   const lines: any[] = [];
   for (const [i, it] of items.entries()) {
     const p = products.find((x: any) => x.id === it?.product_id);
-    const s = pick("strings", it?.strings), g = pick("grip", it?.grip), f = finishOpt(it?.finish);
+    const s = pickStrings(it?.strings), g = pick("grip", it?.grip), f = finishOpt(it?.finish);
     const gb = it?.grip_brand == null || it.grip_brand === "" ? null : pick("grip_brand", it.grip_brand);
     const qty = Number(it?.qty);
     if (!p) return json({ error: `Twin ${i + 1}: pick a product.` }, 400, h);

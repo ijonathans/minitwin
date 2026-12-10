@@ -53,7 +53,8 @@
 <script src="../js/supabase-client.js"></script>
 <script src="admin.js"></script>
 <script>
-const showOpt = v => typeof v === "string" && v.startsWith("Other: ") ? `${v.slice(7)} (custom)` : (v ?? "");
+const showOpt = v => typeof v === "string" && v.startsWith("Other: ") ? `${v.slice(7)} (custom)`
+  : typeof v === "string" && v.startsWith("Hybrid: ") ? `Hybrid, ${v.slice(8)}` : (v ?? ""); // "Hybrid, Black mains / White crosses"
 const FILTERS = { active: ["paid", "printing"], all: STATUSES, ...Object.fromEntries(STATUSES.map(s => [s, [s]])), gifted: STATUSES };
 const FILTER_LABEL = { active: "To do", all: "All", ...STATUS_LABEL, gifted: "🎁 Gifted" };
 // Influencers (stores with kind = "influencer"), by id. Gifted orders point at one through orders.influencer_id.
@@ -418,16 +419,33 @@ async function loadCatalog() {
   return catalog;
 }
 const OTHER = "__other";
-const pickerHTML = (name, label, list, { optional = false } = {}) => `<label class="fld">${label}<select name="${name}">
-    ${optional ? `<option value="">Not set</option>` : ""}${list.map(o => `<option value="${esc(o.label)}">${esc(o.label)}${o.extra_cents ? ` (+${usd(o.extra_cents)})` : ""}</option>`).join("")}<option value="${OTHER}">Other (type it)</option></select>
+// Hybrid strings (2026-12-10): "Hybrid" is first in the Strings list (Black stays the default pick); choosing it shows
+// Mains + Crosses pickers. Sent as one value, like the website: "Hybrid: Black mains / White crosses".
+const HYBRID_V = "__hybrid";
+const pickerHTML = (name, label, list, { optional = false, hybrid = false, choose = false } = {}) => `<label class="fld">${label}<select name="${name}">
+    ${hybrid ? `<option value="${HYBRID_V}">Hybrid (mains + crosses)</option>` : ""}${optional ? `<option value="">Not set</option>` : ""}${choose ? `<option value="">Choose…</option>` : ""}${list.map((o, i) => `<option value="${esc(o.label)}"${hybrid && i === 0 ? " selected" : ""}>${esc(o.label)}${o.extra_cents ? ` (+${usd(o.extra_cents)})` : ""}</option>`).join("")}<option value="${OTHER}">Other (type it)</option></select>
     <input name="${name}_other" maxlength="40" placeholder="Type ${label.toLowerCase()}" hidden></label>`;
+const hybridHTML = c => `<div class="wide gift-grid hybrid-only" style="display:none">
+    ${pickerHTML("mains", "Mains color", c.strings, { choose: true })}
+    ${pickerHTML("crosses", "Crosses color", c.strings, { choose: true })}
+  </div>`;
+// Show the Mains + Crosses pickers only while Strings is set to Hybrid.
+const syncHybrid = fs => { const box = fs.querySelector(".hybrid-only"); if (box) box.style.display = fs.querySelector('[name="strings"]').value === HYBRID_V ? "" : "none"; };
+// Strings value for one racquet: read(name) returns a picker's value ("Other: …" when typed). "" = something's missing.
+const readStrings = read => {
+  const s = read("strings"); if (s !== HYBRID_V) return s;
+  const part = v => v.startsWith("Other: ") ? `${v.slice(7)} (custom)` : v;
+  const m = read("mains"), x = read("crosses");
+  return m && x ? `Hybrid: ${part(m)} mains / ${part(x)} crosses` : "";
+};
 function giftItemHTML(c, n, word = "Twin", price = false) {
   return `<fieldset class="gift-item"><legend>${word} ${n}</legend><div class="gift-grid">
     <label class="fld wide">Product<select name="product_id">${c.products.map(p => `<option value="${esc(p.id)}" data-photo="${p.requires_photo ? 1 : 0}" data-price="${p.price_cents}">${esc(p.name)} · ${usd(p.price_cents)}</option>`).join("")}</select></label>
     <label class="fld">Qty<input name="qty" type="number" min="1" max="${price ? 50 : 20}" value="1"></label>
     ${price ? `<label class="fld">Price each ($)<input name="price" inputmode="decimal" value="${((c.products[0]?.price_cents || 0) / 100).toFixed(2)}"></label>` : ""}
     <label class="fld wide">Which racquet<input name="racquet" maxlength="100" placeholder="e.g. 2024 Blade 98 in green"></label>
-    ${pickerHTML("strings", "Strings", c.strings)}
+    ${pickerHTML("strings", "Strings", c.strings, { hybrid: true })}
+    ${hybridHTML(c)}
     ${pickerHTML("grip_brand", "Grip brand", c.grip_brand, { optional: true })}
     ${pickerHTML("grip", "Grip", c.grip)}
     <label class="fld">Finish<select name="finish">${c.finish.map(f => `<option value="${esc(f.label)}">${esc(f.label)}${f.extra_cents ? ` (+${usd(f.extra_cents)})` : ""}</option>`).join("")}</select></label>
@@ -478,6 +496,7 @@ async function openGiftForm(influencerId = "") {
   form.elements.influencer_id?.addEventListener("change", prefill); prefill();
   const syncItem = fs => {
     fs.querySelectorAll("select").forEach(sel => { const other = fs.querySelector(`[name="${sel.name}_other"]`); if (other) other.hidden = sel.value !== OTHER; });
+    syncHybrid(fs);
     const need = fs.querySelector('[name="product_id"]').selectedOptions[0]?.dataset.photo === "1";
     fs.querySelector(".photo-need").textContent = need ? "(needed for this product)" : "(optional)";
   };
@@ -493,12 +512,12 @@ async function openGiftForm(influencerId = "") {
     const val = (fs, n) => { const v = fs.querySelector(`[name="${n}"]`).value; if (v !== OTHER) return v; const t = fs.querySelector(`[name="${n}_other"]`).value.trim(); return t ? `Other: ${t}` : ""; };
     const lines = [...items.children].map(fs => ({ fs,
       product_id: fs.querySelector('[name="product_id"]').value, qty: Number(fs.querySelector('[name="qty"]').value), racquet: fs.querySelector('[name="racquet"]').value.trim(),
-      strings: val(fs, "strings"), grip_brand: val(fs, "grip_brand") || null, grip: val(fs, "grip"), finish: fs.querySelector('[name="finish"]').value,
+      strings: readStrings(n => val(fs, n)), grip_brand: val(fs, "grip_brand") || null, grip: val(fs, "grip"), finish: fs.querySelector('[name="finish"]').value,
       file: fs.querySelector('[name="photo"]').files[0] || null, needsPhoto: fs.querySelector('[name="product_id"]').selectedOptions[0]?.dataset.photo === "1" }));
     const f = Object.fromEntries(new FormData(form));
     if (!f.influencer_id) return toast("Choose the influencer");
     const missing = lines.findIndex(l => !l.strings || !l.grip);
-    if (missing >= 0) return toast(`Twin ${missing + 1}: pick or type the strings and grip`);
+    if (missing >= 0) return toast(`Twin ${missing + 1}: pick or type the strings (both colors for a hybrid) and grip`);
     const noPhoto = lines.findIndex(l => l.needsPhoto && !l.file);
     if (noPhoto >= 0 && !confirm(`Twin ${noPhoto + 1} usually needs a racquet photo. Create the order without it?`)) return;
     const cost = (f.gift_cost || "").trim() === "" ? null : Math.round(parseFloat(f.gift_cost.replace(/[$,]/g, "")) * 100);
@@ -581,6 +600,7 @@ async function openManualForm() {
   };
   const syncItem = (fs, target) => {
     fs.querySelectorAll("select").forEach(sel => { const other = fs.querySelector(`[name="${sel.name}_other"]`); if (other) other.hidden = sel.value !== OTHER; });
+    syncHybrid(fs);
     const need = fs.querySelector('[name="product_id"]').selectedOptions[0]?.dataset.photo === "1";
     fs.querySelector(".photo-need").textContent = need ? "(needed for this product)" : "(optional)";
     if (target && (target.name === "product_id" || target.name === "finish")) fs.querySelector('[name="price"]').value = priceFor(fs);
@@ -588,7 +608,7 @@ async function openManualForm() {
   const lines = () => [...items.children].map(fs => {
     const v = n => { const x = fs.querySelector(`[name="${n}"]`).value; if (x !== OTHER) return x; const t = fs.querySelector(`[name="${n}_other"]`).value.trim(); return t ? `Other: ${t}` : ""; };
     return { fs, product_id: fs.querySelector('[name="product_id"]').value, qty: Number(fs.querySelector('[name="qty"]').value), price: toCents(fs.querySelector('[name="price"]').value),
-      racquet: fs.querySelector('[name="racquet"]').value.trim(), strings: v("strings"), grip_brand: v("grip_brand") || null, grip: v("grip"), finish: fs.querySelector('[name="finish"]').value,
+      racquet: fs.querySelector('[name="racquet"]').value.trim(), strings: readStrings(v), grip_brand: v("grip_brand") || null, grip: v("grip"), finish: fs.querySelector('[name="finish"]').value,
       file: fs.querySelector('[name="photo"]').files[0] || null, needsPhoto: fs.querySelector('[name="product_id"]').selectedOptions[0]?.dataset.photo === "1" };
   });
   const ship = () => form.querySelector('[name="delivery"]:checked').value === "ship";
@@ -621,7 +641,7 @@ async function openManualForm() {
     const f = Object.fromEntries(new FormData(form)), ls = lines(), shipIt = ship();
     if ((f.name || "").trim().length < 2) return toast("Enter the customer's name"), el("name").focus();
     const missing = ls.findIndex(l => !l.strings || !l.grip);
-    if (missing >= 0) return toast(`Racquet ${missing + 1}: pick or type the strings and grip`);
+    if (missing >= 0) return toast(`Racquet ${missing + 1}: pick or type the strings (both colors for a hybrid) and grip`);
     const badPrice = ls.findIndex(l => !Number.isFinite(l.price));
     if (badPrice >= 0) return toast(`Racquet ${badPrice + 1}: price should be a dollar amount, e.g. 25.00`);
     const discount = toCents(f.discount), shipping = shipIt ? toCents(f.shipping) : 0;

@@ -12,7 +12,7 @@
 // and a Stripe Checkout Session. When `customer` is sent, the contact + shipping details are saved on the
 // order before payment and pre-filled on Stripe's page (via a Stripe Customer).
 // Returns { url, order_number, uploads: [{ index, path, token }] }.
-import { admin, cors, json, siteOrigins, stripe } from "../_shared/util.ts";
+import { admin, cors, hybridStrings, json, siteOrigins, stripe } from "../_shared/util.ts";
 
 const MAX_LINES = 20, MAX_QTY = 20;
 const PHOTO_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif" };
@@ -28,7 +28,7 @@ const customOpt = (v: unknown) => {
   const t = m?.[1].replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
   return t ? { label: `Other: ${t}`, extra_cents: 0 } : undefined;
 };
-const show = (v: string) => v.startsWith("Other: ") ? `${v.slice(7)} (custom)` : v;
+const show = (v: string) => v.startsWith("Other: ") ? `${v.slice(7)} (custom)` : v.startsWith("Hybrid: ") ? `Hybrid, ${v.slice(8)}` : v;
 const cleanRacquet = (v: unknown) => typeof v === "string" ? v.replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 100) : "";
 
 const normCode = (v: unknown) => typeof v === "string" ? v.trim().toUpperCase().replace(/\s+/g, "") : "";
@@ -125,6 +125,9 @@ Deno.serve(async (req) => {
 
   const opt = (kind: string, label: unknown) => options.find((o: any) => o.kind === kind && o.label === label);
   const pick = (kind: string, label: unknown) => opt(kind, label) ?? customOpt(label);
+  // Strings: a listed color, a typed one ("Other: …"), or a hybrid of the two ("Hybrid: Black mains / White crosses").
+  const stringLabels = options.filter((o: any) => o.kind === "strings").map((o: any) => o.label);
+  const pickStrings = (v: unknown) => pick("strings", v) ?? hybridStrings(v, stringLabels);
   const finishOpt = (label: unknown) =>
     opt("finish", label) ?? (label == null || label === "" || label === "Standard" ? STANDARD_FINISH : undefined);
 
@@ -132,7 +135,7 @@ Deno.serve(async (req) => {
   const lines: any[] = [];
   for (const [i, it] of items.entries()) {
     const p = products.find((x: any) => x.id === it?.product_id);
-    const s = pick("strings", it?.strings), f = finishOpt(it?.finish);
+    const s = pickStrings(it?.strings), f = finishOpt(it?.finish);
     // Grip brand: optional only for carts from the older checkout page.
     const gb = it?.grip_brand == null || it.grip_brand === "" ? null : pick("grip_brand", it.grip_brand);
     // Grip color: one for every brand (brand null) or one listed for the chosen brand; or typed by the customer.

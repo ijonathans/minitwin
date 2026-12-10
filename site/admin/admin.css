@@ -308,3 +308,25 @@ body.has-savebar main { padding-bottom: 7rem; }
 .man-delivery { display: grid; gap: .25rem; }
 #manual-new .check { white-space: normal; align-items: flex-start; }
 #manual-new .check input { margin-top: .1rem; }
+
+/* Swatch board on Products (2026-12-10): one card per string list / grip brand, colors as dots with × to remove */
+.swb { display: grid; gap: .75rem; margin-bottom: 2rem; }
+.swb-group { margin: .75rem 0 0; font-size: 1rem; }
+.swb-row { display: grid; gap: .7rem; padding: 1rem 1.1rem; }
+.swb-title { margin: 0; font-size: .95rem; }
+.swb-title .muted { font-weight: 400; }
+.swb-chips { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.swb-chip { display: inline-flex; align-items: center; gap: .4rem; padding: .25rem .25rem .25rem .3rem; border: 1px solid var(--chalk-2); border-radius: 999px; background: #fff; font-size: .85rem; max-width: 100%; }
+.swb-chip .sw-dot { width: 26px; height: 26px; }
+.swb-name { overflow-wrap: anywhere; }
+.swb-nohex { box-shadow: inset 0 0 0 1.5px #b9b19f; font: 600 .8rem/1 var(--sans); color: #8a978e; background: #fff; }
+.swb-x { border: 0; background: none; cursor: pointer; width: 28px; height: 28px; border-radius: 999px; font-size: 1.1rem; line-height: 1; color: #8a978e; display: grid; place-items: center; }
+.swb-x:hover, .swb-x:focus-visible { background: #f6e3de; color: #b04a31; }
+.swb-x:disabled { opacity: .4; }
+.swb-empty { font-size: .85rem; }
+.swb-form { display: flex; flex-wrap: wrap; gap: .6rem .75rem; align-items: end; padding-top: .25rem; }
+.swb-form[hidden] { display: none; }
+.swb-form .fld { min-width: 160px; flex: 1 1 160px; }
+.swb-form .btn { min-height: 40px; }
+.swb-brand { padding: .8rem 1.1rem; display: grid; gap: .6rem; justify-items: start; }
+@media (pointer: coarse) { .swb-x { width: 40px; height: 40px; } .swb-chip { min-height: 44px; } }
