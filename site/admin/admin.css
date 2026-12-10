@@ -303,3 +303,8 @@ body.has-savebar main { padding-bottom: 7rem; }
 .hex-wrap input[name=label] { flex: 1; min-width: 0; }
 .hex-pick { width: 38px; height: 38px; padding: 2px; border: 1px solid var(--chalk-2, #E6DFD1); border-radius: 8px; flex: none; background: #fff; cursor: pointer; }
 .hex-text { width: 7.5rem !important; flex: none; font-family: ui-monospace, Menlo, monospace; font-size: .85rem; }
+
+/* Manual order form (2026-12-09) */
+.man-delivery { display: grid; gap: .25rem; }
+#manual-new .check { white-space: normal; align-items: flex-start; }
+#manual-new .check input { margin-top: .1rem; }
