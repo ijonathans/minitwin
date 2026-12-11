@@ -41,6 +41,13 @@
     <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th></tr></thead>
     <tbody id="rows"><tr class="empty-row"><td colspan="6">Loading…</td></tr></tbody>
   </table></div>
+
+  <h2 id="abandoned" style="margin-top:2.5rem">Abandoned checkouts <span class="muted" id="ab-count" style="font-size:1rem"></span></h2>
+  <p class="muted" style="margin-bottom:.75rem">People who typed their email at checkout but haven't ordered yet. Anyone who places an order afterwards drops off this list. A reminder is sent only when you click Send reminder, and each one has an unsubscribe link.</p>
+  <div class="tbl-wrap"><table class="tbl stack ab-tbl">
+    <thead><tr><th>Last seen</th><th>Customer</th><th>Cart</th><th>Value</th><th>Reminder</th><th></th></tr></thead>
+    <tbody id="ab-rows"><tr class="empty-row"><td colspan="6">Loading…</td></tr></tbody>
+  </table></div>
 </div></main>
 
 <div class="overlay" id="overlay"></div>
@@ -716,6 +723,49 @@ async function openManualForm() {
   $("#panel").classList.add("open"); $("#overlay").classList.add("open"); $("#panel").setAttribute("aria-hidden", "false");
 }
 
+// ---- Abandoned checkouts (2026-12-11): saved by the checkout-draft function once someone types their email at checkout ----
+let drafts = [];
+async function loadDrafts() {
+  const { data, error } = await sb.from("checkout_drafts").select("*").is("dismissed_at", null).gt("item_count", 0).order("updated_at", { ascending: false }).limit(200);
+  if (error) { $("#ab-rows").innerHTML = `<tr class="empty-row"><td colspan="6">${esc(error.message)}</td></tr>`; return; }
+  const list = data || [];
+  // Hide anyone who placed an order (any status) after they started that checkout.
+  const since = list.reduce((m, d) => d.created_at < m ? d.created_at : m, new Date().toISOString());
+  const { data: os } = list.length ? await sb.from("orders").select("email, created_at").gte("created_at", since).not("email", "is", null) : { data: [] };
+  drafts = list.filter(d => !(os || []).some(o => o.email.toLowerCase() === d.email && o.created_at >= d.created_at));
+  let names = {};
+  try { names = Object.fromEntries((await loadCatalog()).products.map(p => [p.id, p.name])); } catch {}
+  $("#ab-count").textContent = drafts.length ? `(${drafts.length})` : "";
+  $("#ab-rows").innerHTML = drafts.length ? drafts.map(d => `<tr data-id="${d.id}">
+      <td data-label="Last seen">${fmtDate(d.updated_at)}</td>
+      <td data-label="Customer">${esc(d.name || "—")}<br><a href="mailto:${esc(d.email)}" style="font-size:.85rem">${esc(d.email)}</a>${d.phone ? `<br><span class="muted" style="font-size:.85rem">${esc(d.phone)}</span>` : ""}</td>
+      <td data-label="Cart">${(d.items || []).map(l => `<div><strong>${esc(names[l.id] || "Racquet")}</strong>${l.opts?.racquet ? `: ${esc(l.opts.racquet)}` : ""} × ${l.qty}
+        <div class="muted" style="font-size:.8rem">Strings: ${esc(showOpt(l.opts?.strings))} · Grip: ${l.opts?.grip_brand ? `${esc(showOpt(l.opts.grip_brand))}, ` : ""}${esc(showOpt(l.opts?.grip))}</div></div>`).join("")}</td>
+      <td data-label="Value">${usd(d.value_cents)}</td>
+      <td data-label="Reminder">${d.unsubscribed_at ? `<span class="badge cancelled">Unsubscribed</span>`
+        : d.reminded_at ? `Sent ${fmtDate(d.reminded_at)}${d.reminder_count > 1 ? ` (${d.reminder_count} times)` : ""}` : `<span class="muted">Not sent</span>`}</td>
+      <td><div class="row" style="gap:.4rem;flex-wrap:wrap;justify-content:flex-end">
+        ${d.unsubscribed_at ? "" : `<button type="button" class="btn btn-sm btn-green" data-act="remind">${d.reminded_at ? "Send again" : "Send reminder"}</button>`}
+        <button type="button" class="btn btn-sm btn-ghost" data-act="dismiss" title="Hide this one from the list">Dismiss</button></div></td>
+    </tr>`).join("") : `<tr class="empty-row"><td colspan="6">No abandoned checkouts right now.</td></tr>`;
+}
+async function onDraftClick(e) {
+  const btn = e.target.closest("[data-act]"); if (!btn) return;
+  const d = drafts.find(x => x.id === btn.closest("tr").dataset.id); if (!d) return;
+  if (btn.dataset.act === "dismiss") {
+    const { error } = await sb.from("checkout_drafts").update({ dismissed_at: new Date().toISOString() }).eq("id", d.id);
+    if (error) return toast(error.message);
+    toast("Hidden from the list"); return loadDrafts();
+  }
+  if (!confirm(`Email ${d.email} a reminder with their saved cart and a "Finish my order" link?${d.reminded_at ? `\n\nYou already sent one on ${fmtDate(d.reminded_at)}.` : ""}`)) return;
+  btn.disabled = true; btn.textContent = "Sending…";
+  const { data, error } = await sb.functions.invoke("send-checkout-reminder", { body: { draft_id: d.id } });
+  let msg = data?.error;
+  if (error && !msg) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }
+  if (msg) { toast(msg); return loadDrafts(); }
+  toast(`Reminder sent to ${data.to}`); loadDrafts();
+}
+
 function closePanel() {
   $("#panel").classList.remove("open"); $("#overlay").classList.remove("open"); $("#panel").setAttribute("aria-hidden", "true");
   history.replaceState(null, "", location.pathname);
@@ -728,6 +778,8 @@ requireAdmin().then(async () => {
   $("#store-filter").insertAdjacentHTML("beforeend", group("Shops", (sources || []).filter(s => s.kind !== "influencer")) + group("Influencers", (sources || []).filter(s => s.kind === "influencer")));
   $("#new-gift").addEventListener("click", () => openGiftForm());
   $("#new-manual").addEventListener("click", () => openManualForm());
+  $("#ab-rows").addEventListener("click", onDraftClick);
+  loadDrafts();
   $("#store-filter").value = storeFilter;
   if ($("#store-filter").value !== storeFilter) storeFilter = "";
   if (storeFilter && storeFilter !== "none") { filter = "all"; }

@@ -41,7 +41,21 @@ function renderSummary() {
   document.getElementById("co-totals").innerHTML = Cart.totalsHTML(discountActive());
   if (discount) codeStatus();
   document.getElementById("pay-btn").disabled = !Cart.items.length;
+  renderMiniSummary();
   renderPhotoFields();
+}
+
+// Phones/tablets: compact summary at the top (total + shipping), opens to show the items (2026-12-11).
+function renderMiniSummary() {
+  const mini = document.getElementById("co-mini"); if (!mini) return;
+  const n = Cart.count(); mini.hidden = !n; if (!n) return;
+  const d = discountActive(), t = Cart.totals(d?.percent || 0);
+  mini.querySelector(".co-mini-count").textContent = `· ${n} racquet${n === 1 ? "" : "s"}`;
+  mini.querySelector(".co-mini-total").textContent = money(t.total);
+  const ship = mini.querySelector(".co-mini-ship");
+  ship.textContent = t.shipping ? `+ ${money(t.shipping)} shipping` : "Free shipping";
+  ship.classList.toggle("free", !t.shipping);
+  mini.querySelector(".co-mini-body").innerHTML = Cart.linesHTML(false) + `<div class="co-mini-totals">${Cart.totalsHTML(d)}</div>`;
 }
 
 let photoKeys = "";
@@ -113,7 +127,39 @@ function removeCode() {
   renderSummary();
 }
 
+// ---- Saved checkouts (2026-12-11) ----
+// Once a valid email is typed, save the cart + contact so Admin → Orders → Abandoned checkouts can send a reminder if they don't pay.
+// Skipped on your own devices (the same "don't track me" flag Admin sets for Analytics).
+const DRAFT_KEY = "minitwin-draft";
+let draftSig = "", draftTimer = null;
+function saveDraft() {
+  const form = document.getElementById("checkout-form"); if (!form || !sb || !Cart.items.length) return;
+  try { if (localStorage.getItem("minitwin-notrack")) return; } catch { return; }
+  const email = (form.elements.email.value || "").trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return;
+  let token = null, vid = null;
+  try { token = localStorage.getItem(DRAFT_KEY); vid = localStorage.getItem("minitwin-vid"); } catch {}
+  const body = { action: "save", email, name: form.elements.name.value.trim(), phone: form.elements.phone.value.trim(), items: Cart.items, visitor_id: vid };
+  const sig = JSON.stringify(body); if (sig === draftSig) return; draftSig = sig;
+  sb.functions.invoke("checkout-draft", { body: { ...body, token } })
+    .then(({ data }) => { if (data?.token) try { localStorage.setItem(DRAFT_KEY, data.token); } catch {} }, () => {});
+}
+const queueDraft = () => { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 800); };
+// "Finish my order" link from the reminder email: checkout?restore=<token> puts their saved cart and contact back.
+async function restoreDraft(form) {
+  const token = new URLSearchParams(location.search).get("restore");
+  if (!token || !sb) return;
+  history.replaceState(null, "", location.pathname);
+  const { data } = await sb.functions.invoke("checkout-draft", { body: { action: "restore", token } }).catch(() => ({}));
+  if (!data?.items) { toast("That link has expired, but you can still check out below."); return; }
+  try { localStorage.setItem(DRAFT_KEY, token); } catch {}
+  if (data.items.length && !Cart.items.length) { Cart.items = data.items; Cart.save(); }
+  for (const k of ["email", "name", "phone"]) if (data[k] && !form.elements[k].value) form.elements[k].value = data[k];
+  toast("Welcome back! Your cart is ready.");
+}
+
 document.addEventListener("cart:change", renderSummary);
+document.addEventListener("cart:change", queueDraft);
 document.addEventListener("catalog:ready", () => { photoKeys = ""; renderSummary(); });
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -132,6 +178,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!CONTACT_FIELDS.includes(e.target.name)) return;
     try { sessionStorage.setItem(CONTACT_KEY, JSON.stringify(Object.fromEntries(CONTACT_FIELDS.map(k => [k, form.elements[k].value])))); } catch {}
   });
+  form.addEventListener("change", e => { if (["email", "name", "phone"].includes(e.target.name)) saveDraft(); });
+  restoreDraft(form).then(saveDraft);
 
   document.getElementById("checkout-form").addEventListener("submit", async e => {
     e.preventDefault();
@@ -174,6 +222,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (upErr) throw new Error("Photo upload failed. Please try again.");
       }
       btn.textContent = "Redirecting to Stripe...";
+      try { localStorage.removeItem(DRAFT_KEY); } catch {} // a later checkout starts a fresh saved checkout
       location.href = data.url;
     } catch (err) {
       showError(e.target, null, err.message);

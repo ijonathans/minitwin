@@ -167,6 +167,7 @@ function toast(msg) {
 function openDrawer(open) {
   document.querySelector(".drawer").classList.toggle("open", open);
   document.querySelector(".overlay").classList.toggle("open", open);
+  document.body.classList.toggle("drawer-open", open); // hides the "added" toast while the cart is open
   document.querySelector(".drawer").setAttribute("aria-hidden", !open);
   if (open) document.querySelector(".drawer .icon-btn").focus();
 }

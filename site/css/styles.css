@@ -654,3 +654,28 @@ details[open] summary::after { transform: rotate(45deg); }
   .pick-modal[open] .pm-card { animation: pm-in .22s var(--ease, ease-out); }
   @keyframes pm-in { from { opacity: 0; transform: translateY(14px); } }
 }
+
+/* ---------- Checkout fixes (2026-12-11) ---------- */
+/* Phones/tablets: order summary bar at the top of checkout (total + shipping); desktop keeps the side box. */
+.co-mini { display: none; }
+@media (max-width: 899px) {
+  .co-mini:not([hidden]) { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); margin: 0 0 1.5rem; }
+  .co-mini > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: .1rem .75rem; align-items: center; padding: .85rem 1.1rem; min-height: 44px; }
+  .co-mini > summary::-webkit-details-marker { display: none; }
+  .co-mini-label { font-weight: 600; }
+  .co-mini-label::after { content: " \25BE"; font-size: .85em; opacity: .7; }
+  .co-mini[open] .co-mini-label::after { content: " \25B4"; }
+  .co-mini-count { font-weight: 400; opacity: .75; }
+  .co-mini-total { font-weight: 700; font-size: 1.1rem; }
+  .co-mini-ship { grid-column: 1 / -1; font-size: .85rem; opacity: .8; }
+  .co-mini-ship.free { color: var(--green); font-weight: 600; opacity: 1; }
+  .co-mini-body { display: grid; gap: 1rem; padding: 1rem 1.1rem 1.1rem; border-top: 1px solid var(--line); }
+  .co-mini-totals { display: grid; gap: .4rem; }
+  .checkout .summary-box { display: none; }
+}
+/* While the cart is open it already shows what was added, so the "added" message is hidden instead of covering the totals and Checkout button. */
+body.drawer-open .toast { display: none; }
+/* The FAQ accordion's +/× icon on <summary> doesn't belong on the checkout summary bar (it has its own arrow). */
+.co-mini > summary::before, .co-mini > summary::after { content: none !important; display: none !important; }
+#co-mini { padding: 0; }
+#co-mini > summary { padding: .8rem 1.1rem; margin: 0; }

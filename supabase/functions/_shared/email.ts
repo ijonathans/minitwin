@@ -214,6 +214,39 @@ ${signText(site)}`;
   return { subject: "A quick favor? - Mini Twin", html: layout({ site, preheader: "Tap a star to rate your Mini Twin. It takes about 20 seconds.", body }), text };
 }
 
+// Abandoned checkout reminder (2026-12-11): sent by hand from Admin → Orders → Abandoned checkouts.
+// The shopper typed their email at checkout but didn't pay. Marketing-style, so it carries an unsubscribe link.
+export function checkoutReminder(d: { name?: string | null; items: any[]; subtotalCents: number; shippingCents: number; freeLeftCents: number },
+                                 site: string, restoreUrl: string, unsubscribeUrl: string) {
+  const first = firstName(d.name), total = d.subtotalCents + d.shippingCents;
+  const ship = d.shippingCents ? `${usd(d.shippingCents)} shipping` : "free shipping";
+  const nudge = d.shippingCents && d.freeLeftCents > 0 ? `Add ${usd(d.freeLeftCents)} more, like a second racquet for your doubles partner, and shipping is free.` : "";
+  const body = `${h1("You left something at checkout")}
+    ${p(first ? `Hi ${esc(first)},` : "Hi there,")}
+    ${p("You were one step away from your mini racquet. Your cart is saved just as you set it up:")}
+    ${box(`${itemsTable(d.items, { prices: true })}<div style="padding-top:10px;font-weight:bold;color:${C.green}">Total ${usd(total)}<span style="font-weight:normal;color:${C.soft}"> · ${ship}</span></div>
+      ${button(restoreUrl, "Finish my order")}`)}
+    ${nudge ? p(nudge, `font-size:14px;color:${C.soft}`) : ""}
+    ${p("Each one is handmade to match the racquet you picked, with your strings and grip. Want to change something or have a question? Just reply to this email.")}
+    ${sign}`;
+  const text = `${first ? `Hi ${first},` : "Hi there,"}
+
+You were one step away from your mini racquet. Your cart is saved just as you set it up:
+${itemsText(d.items, true)}
+Total ${usd(total)} (${ship})
+
+Finish my order: ${restoreUrl}
+${nudge ? `\n${nudge}\n` : ""}
+Each one is handmade to match the racquet you picked, with your strings and grip. Want to change something or have a question? Just reply to this email.
+
+${signText(site)}
+
+You're getting this because you started a checkout at ${host(site)}. Unsubscribe: ${unsubscribeUrl}`;
+  return { subject: "You left something at checkout - Mini Twin", text,
+    html: layout({ site, preheader: "Your cart is saved. Finish your order whenever you're ready.", body,
+      footerNote: `You're getting this because you started a checkout at ${esc(host(site))}. <a href="${unsubscribeUrl}" style="color:${C.soft}">Unsubscribe</a><br>Questions? Just reply to this email.` }) };
+}
+
 // ---------- emails to you (admin) ----------
 export function adminNewOrder(order: any, items: any[], site: string) {
   const n = label(order.order_number);

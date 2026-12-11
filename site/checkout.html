@@ -26,6 +26,11 @@
 <section class="page-head"><div class="container"><h1>Checkout</h1></div></section>
 <section class="section" style="padding-top:2.5rem"><div class="container" id="checkout-root">
   <p class="banner" id="canceled-banner" hidden>Payment was canceled. Your cart is saved, so you can try again whenever you're ready.</p>
+  <!-- Phones/tablets (2026-12-11): total + shipping at the top, tap to see the items. Desktop keeps the side summary. -->
+  <details class="co-mini" id="co-mini" hidden>
+    <summary><span class="co-mini-label">Order summary <span class="co-mini-count"></span></span><span class="co-mini-total"></span><span class="co-mini-ship"></span></summary>
+    <div class="co-mini-body"></div>
+  </details>
   <div class="checkout">
     <form class="form" id="checkout-form" novalidate>
       <h3>Contact</h3>
@@ -33,6 +38,7 @@
         <label>Email<input name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@email.com" required></label>
         <label>Phone<input name="phone" type="tel" autocomplete="tel-national" inputmode="tel" maxlength="20" placeholder="(404) 555-0123" required></label>
       </div>
+      <p class="notice" style="margin-top:-.25rem">We'll save your cart so you can come back to it.</p>
       <h3>Shipping address</h3>
       <label>Full name<input name="name" autocomplete="name" maxlength="100" required></label>
       <div class="addr-ac"><label>Street address<input name="line1" autocomplete="address-line1" maxlength="200" placeholder="Start typing your address" required></label></div>
@@ -44,7 +50,7 @@
       </div>
       <p class="notice">We ship within the US.</p>
       <div id="photo-fields" class="form"></div>
-      <p class="callout"><strong>Please double-check your string and grip colors</strong> in the order summary. We make each twin exactly as ordered. Want a custom string or grip (two-tone strings, a specific grip brand or pattern)? Tell us in the notes below.<br><strong>Quantity:</strong> more than 1 on a line means identical minis of that racquet. For a different racquet, add it as its own line from the Order page.</p>
+      <p class="notice"><strong>Check your string and grip colors</strong> in the order summary. Need something custom, like two-tone strings? Tell us in the notes.</p>
       <label>Notes for us (optional)<textarea name="notes" rows="3" maxlength="2000" placeholder="Anything we should know: grommet color, string pattern, gift message..."></textarea></label>
       <div class="code-box">
         <label for="code-input">Discount code (optional)</label>
