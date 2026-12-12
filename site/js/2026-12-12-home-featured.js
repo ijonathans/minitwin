@@ -1,0 +1,81 @@
+// Home "Meet the twins" (2026-12-12). In Admin → Reviews & Instagram a Gallery post can be put in Spot 1–4.
+// A featured post replaces that spot's default photo; tapping it opens a window with all its photos, stars, caption and link.
+// Spots with no featured post keep the default photos in index.html.
+(() => {
+  const wrap = document.querySelector(".twin-gallery");
+  if (!wrap || typeof sb === "undefined" || !sb) return;
+  const https = u => (/^https:\/\//.test(u || "") ? u : null);
+  const photosOf = p => (p.images && p.images.length ? p.images : [p.image_url]).filter(https);
+  const KIND = { instagram: "Instagram", review: "Review", custom_order: "Custom order" };
+  const altOf = p => p.kind === "custom_order" ? `MINI TWIN keychains made for ${p.author || "a customer"}` : p.author ? `Photo shared by ${p.author}` : "Customer photo of a MINI TWIN";
+  const stars = n => (n ? `<div class="stars" role="img" aria-label="${n} out of 5 stars">${"★".repeat(n)}${"☆".repeat(5 - n)}</div>` : "");
+
+  sb.from("community_posts").select("id, kind, author, body, rating, link, images, image_url, featured_slot")
+    .eq("active", true).not("featured_slot", "is", null).order("featured_slot").order("sort")
+    .then(({ data }) => {
+      for (const p of data || []) {
+        const ph = photosOf(p), slot = wrap.children[p.featured_slot - 1];
+        if (!ph.length || !slot || slot.dataset.featured) continue; // one post per spot
+        const tile = document.createElement("button");
+        tile.type = "button"; tile.className = "twin-tile"; tile.dataset.featured = "1";
+        tile.setAttribute("aria-label", `${p.author ? `${p.author}: ` : ""}${KIND[p.kind] || "Post"}. Open photos and details`);
+        tile.innerHTML = `<img src="${escH(ph[0])}" alt="${escH(altOf(p))}" loading="lazy" decoding="async">
+          ${ph.length > 1 ? `<span class="post-count" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>${ph.length}</span>` : ""}
+          ${p.author || p.rating ? `<span class="twin-tile-label" aria-hidden="true">${p.rating ? `<span class="twin-tile-stars">${"★".repeat(p.rating)}</span>` : ""}${p.author ? `<span>${escH(p.author)}</span>` : ""}</span>` : ""}`;
+        tile.addEventListener("click", () => openPost(p));
+        slot.replaceWith(tile);
+      }
+    });
+
+  // ---- Post window: photos on the left (arrows, swipe, ← →), the review on the right (below on phones) ----
+  let dlg, st = { ph: [], i: 0, p: null };
+  function build() {
+    dlg = document.createElement("dialog");
+    dlg.className = "post-modal"; dlg.setAttribute("aria-label", "Post");
+    dlg.innerHTML = `<div class="pm-card">
+        <button type="button" class="pm-close" aria-label="Close">×</button>
+        <div class="pm-media">
+          <img alt="">
+          <button type="button" class="pm-nav pm-prev" aria-label="Previous photo">‹</button>
+          <button type="button" class="pm-nav pm-next" aria-label="Next photo">›</button>
+          <span class="pm-count"></span>
+        </div>
+        <div class="pm-info"></div>
+      </div>`;
+    document.body.append(dlg);
+    dlg.querySelector(".pm-close").onclick = () => dlg.close();
+    dlg.querySelector(".pm-prev").onclick = () => show(st.i - 1);
+    dlg.querySelector(".pm-next").onclick = () => show(st.i + 1);
+    dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener("keydown", e => { if (e.key === "ArrowLeft") show(st.i - 1); if (e.key === "ArrowRight") show(st.i + 1); });
+    const media = dlg.querySelector(".pm-media"); let x0 = null;
+    media.addEventListener("pointerdown", e => { x0 = e.clientX; });
+    media.addEventListener("pointerup", e => { if (x0 === null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 40) show(st.i + (dx < 0 ? 1 : -1)); });
+    dlg.addEventListener("close", () => document.body.classList.remove("lb-open"));
+  }
+  function openPost(p) {
+    if (!dlg) build();
+    st = { ph: photosOf(p), i: 0, p };
+    const link = https(p.link);
+    dlg.querySelector(".pm-info").innerHTML = `
+      <span class="post-kind">${KIND[p.kind] || "Review"}</span>
+      ${p.kind === "custom_order" ? "" : stars(p.rating)}
+      ${p.body ? `<p class="pm-text">${p.kind === "custom_order" ? escH(p.body) : `“${escH(p.body)}”`}</p>` : ""}
+      ${p.author ? `<p class="pm-author">${escH(p.author)}</p>` : ""}
+      <div class="pm-links">
+        ${link ? `<a class="btn btn-sm btn-ghost" href="${escH(link)}" target="_blank" rel="noopener">${p.kind === "instagram" ? "View on Instagram" : "Read more"} ↗</a>` : ""}
+        <a class="btn btn-sm" href="order.html">Design your mini twin</a>
+        <a class="btn-link" href="gallery.html">See the gallery →</a>
+      </div>`;
+    show(0);
+    document.body.classList.add("lb-open");
+    dlg.showModal();
+  }
+  function show(i) {
+    const n = st.ph.length; st.i = (i + n) % n;
+    const img = dlg.querySelector(".pm-media img");
+    img.src = st.ph[st.i]; img.alt = `${altOf(st.p)}${n > 1 ? `, photo ${st.i + 1} of ${n}` : ""}`;
+    dlg.querySelector(".pm-count").textContent = n > 1 ? `${st.i + 1} / ${n}` : "";
+    dlg.querySelectorAll(".pm-nav").forEach(b => b.hidden = n < 2);
+  }
+})();

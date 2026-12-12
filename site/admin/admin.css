@@ -350,3 +350,13 @@ body.has-savebar main { padding-bottom: 7rem; }
 .pa-x { top: -7px; right: -7px; background: #b04a31; }
 .pa-cover { bottom: -7px; right: -7px; }
 @media (pointer: coarse) { .pa-thumbs { grid-template-columns: repeat(3, 44px); gap: 10px; } .pa-thumb, .pa-thumb img { width: 44px !important; height: 44px !important; } .pa-tbtn { width: 26px; height: 26px; line-height: 26px; } }
+
+/* Home page spots summary (2026-12-12) */
+.home-spots { margin-bottom: 1.5rem; }
+.spot-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; }
+.spot { display: grid; gap: .3rem; text-decoration: none; color: inherit; font-size: .8rem; }
+.spot img, .spot-def { width: 100%; aspect-ratio: 4/5; object-fit: cover; border-radius: 10px; border: 1px solid var(--chalk-2); }
+.spot-def { display: grid; place-items: center; background: #fbf8f1; opacity: .7; font-size: .78rem; }
+.spot-n { font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: .72rem; }
+.spot-who { overflow-wrap: anywhere; }
+@media (max-width: 600px) { .spot-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

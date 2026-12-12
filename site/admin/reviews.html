@@ -21,6 +21,8 @@
   <h1>Reviews &amp; Instagram</h1>
   <p class="muted" style="margin-bottom:1rem">Posts here appear on the public <a href="../gallery.html" target="_blank">Gallery</a> page, and the first 4 appear on the Shop page. Lower "Order" numbers show first. Untick <strong>Visible</strong> to hide a post without deleting it.</p>
 
+  <div class="card-box home-spots" id="home-spots"></div>
+
   <h2 style="margin-top:0">Add a post or review</h2>
   <form class="form card-box" id="add-post" novalidate>
     <div class="form-2">
@@ -88,9 +90,19 @@ async function load() {
   // Reviews customers sent from the review email (hidden until approved) go first.
   const waiting = p => p.order_id && !p.active;
   posts = [...data.filter(waiting).sort((a, b) => b.created_at.localeCompare(a.created_at)), ...data.filter(p => !waiting(p))];
-  draw(); markDirty();
+  draw(); drawSpots(); markDirty();
   const target = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
   if (target) { target.scrollIntoView({ block: "center" }); target.classList.add("flash"); }
+}
+
+// Home "Meet the twins" spots (2026-12-12): which post fills Spot 1–4; empty spots keep the default photos.
+function drawSpots() {
+  const by = n => posts.find(p => p.featured_slot === n);
+  $("#home-spots").innerHTML = `<strong>Home page "Meet the twins"</strong>
+    <p class="muted" style="margin:.25rem 0 .6rem;font-size:.88rem">Pick "Spot 1–4" under Home page on any post with a photo. Visitors can tap it to see all its photos and the review. Spots left empty show the default photos.</p>
+    <div class="spot-row">${[1, 2, 3, 4].map(n => { const p = by(n), ph = p ? photosOf(p) : [];
+      return `<a class="spot${p ? "" : " empty"}" ${p ? `href="#review-${p.id}"` : ""}><span class="spot-n">Spot ${n}</span>${p && ph.length ? `<img src="${esc(ph[0])}" alt="">` : `<span class="spot-def">Default photo</span>`}
+        <span class="spot-who">${p ? `${esc(p.author || "Post")}${p.active ? "" : " · hidden, so the default shows"}` : ""}</span></a>`; }).join("")}</div>`;
 }
 
 function draw() {
@@ -107,6 +119,7 @@ function draw() {
         <label class="fld">Name or @handle<input name="author" maxlength="80" value="${esc(p.author || "")}"></label>
         <label class="fld">Stars<select name="rating"><option value="">None</option>${[5, 4, 3, 2, 1].map(n => `<option ${p.rating === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
         <label class="fld">Order<input name="sort" type="number" inputmode="numeric" value="${p.sort}"></label>
+        <label class="fld">Home page<select name="featured_slot" ${photosOf(p).length ? "" : `disabled title="Add a photo first"`}><option value="">Not on home</option>${[1, 2, 3, 4].map(n => `<option value="${n}" ${p.featured_slot === n ? "selected" : ""}>Spot ${n}</option>`).join("")}</select></label>
         <label class="fld pa-body">Quote or caption<textarea name="body" rows="2" maxlength="600">${esc(p.body || "")}</textarea></label>
         <label class="fld pa-link">Link<input name="link" type="url" maxlength="300" value="${esc(p.link || "")}" placeholder="https://..."></label>
         <label class="check"><input type="checkbox" name="active" ${p.active ? "checked" : ""}> Visible</label>
@@ -120,11 +133,13 @@ function draw() {
 const rowValues = el => {
   const f = n => el.querySelector(`[name=${n}]`);
   return { kind: f("kind").value, author: f("author").value.trim() || null, rating: f("rating").value ? Number(f("rating").value) : null,
-           sort: Number(f("sort").value) || 0, body: f("body").value.trim() || null, link: f("link").value.trim() || null, active: f("active").checked };
+           sort: Number(f("sort").value) || 0, body: f("body").value.trim() || null, link: f("link").value.trim() || null, active: f("active").checked,
+           featured_slot: f("featured_slot").value ? Number(f("featured_slot").value) : null };
 };
 const changed = el => {
   const p = posts.find(x => String(x.id) === el.dataset.id), v = rowValues(el);
-  return Object.keys(v).some(k => (v[k] ?? null) !== (p[k] ?? null));
+  const norm = x => (x === "" || x === undefined ? null : x); // an empty caption in the database equals an empty box
+  return Object.keys(v).some(k => norm(v[k]) !== norm(p[k]));
 };
 function markDirty() {
   let n = 0;
@@ -172,6 +187,11 @@ requireAdmin().then(() => {
   });
 
   $("#rows").addEventListener("input", markDirty);
+  // One post per home spot: picking a spot takes it away from whichever post had it (both get saved with Save all).
+  $("#rows").addEventListener("change", e => {
+    if (e.target.name !== "featured_slot" || !e.target.value) return;
+    $$('#rows select[name="featured_slot"]').forEach(sel => { if (sel !== e.target && sel.value === e.target.value) sel.value = ""; });
+  }, true);
   $("#rows").addEventListener("change", async e => {
     if (e.target.dataset.act !== "photo") return markDirty();
     const el = e.target.closest(".post-admin"), p = posts.find(x => String(x.id) === el.dataset.id), files = [...e.target.files];
