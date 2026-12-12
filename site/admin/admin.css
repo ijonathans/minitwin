@@ -340,3 +340,13 @@ body.has-savebar main { padding-bottom: 7rem; }
 .hex-wrap .hex-pick::-moz-color-swatch { border: 0; border-radius: 5px; }
 .hex-wrap .hex-text { width: 6.5rem !important; flex: 0 0 6.5rem; min-width: 0; }
 @media (max-width: 520px) { .hex-wrap .hex-text { width: 5.5rem !important; flex-basis: 5.5rem; } }
+
+/* Multiple photos per Gallery post (2026-12-12): small thumbnails under the cover, ★ = make cover, × = remove */
+.pa-thumbs { display: grid; grid-template-columns: repeat(3, 36px); gap: 6px; }
+.pa-thumb { position: relative; width: 36px; height: 36px; }
+.pa-thumb img { width: 36px !important; height: 36px !important; border-radius: 6px; object-fit: cover; border: 1px solid var(--chalk-2); }
+.pa-thumb.cover img { outline: 2px solid var(--green); outline-offset: 1px; }
+.pa-tbtn { position: absolute; width: 20px; height: 20px; border-radius: 50%; border: 0; padding: 0; font: 700 12px/20px var(--sans); cursor: pointer; color: #fff; background: rgba(24,62,44,.85); }
+.pa-x { top: -7px; right: -7px; background: #b04a31; }
+.pa-cover { bottom: -7px; right: -7px; }
+@media (pointer: coarse) { .pa-thumbs { grid-template-columns: repeat(3, 44px); gap: 10px; } .pa-thumb, .pa-thumb img { width: 44px !important; height: 44px !important; } .pa-tbtn { width: 26px; height: 26px; line-height: 26px; } }

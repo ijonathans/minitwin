@@ -30,7 +30,7 @@
     </div>
     <label>Quote or caption<textarea name="body" rows="3" maxlength="600" placeholder="What they said, e.g. “Looks exactly like my Blade, strings and all.”"></textarea></label>
     <div class="form-2">
-      <label>Photo (screenshot or picture; resized automatically)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+      <label>Photos (up to 6; the first one is the cover; resized automatically)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
       <label>Link to the post (optional, must start with https://)<input name="link" type="url" maxlength="300" placeholder="https://www.instagram.com/p/..."></label>
     </div>
     <p class="notice">Only post photos and words you have permission to use. For Instagram, ask the person first or repost from your own account.</p>
@@ -69,6 +69,17 @@ async function uploadPhoto(file) {
   if (error) throw error;
   return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 }
+const MAX_PHOTOS = 6;
+// All photos of a post, cover first (2026-12-12). Older posts and reviews from the review form only have image_url.
+const photosOf = p => (p.images && p.images.length ? p.images : p.image_url ? [p.image_url] : []);
+async function savePhotos(p, list) {
+  const { error } = await sb.from("community_posts").update({ images: list, image_url: list[0] || null }).eq("id", p.id);
+  if (error) throw error;
+}
+async function removeStored(urls) {
+  const paths = urls.map(pathOf).filter(Boolean);
+  if (paths.length) await sb.storage.from(BUCKET).remove(paths);
+}
 const pathOf = url => { const m = (url || "").split(`/object/public/${BUCKET}/`)[1]; return m ? decodeURIComponent(m.split("?")[0]) : null; };
 
 async function load() {
@@ -85,8 +96,11 @@ async function load() {
 function draw() {
   $("#rows").innerHTML = posts.length ? posts.map(p => `
     <article class="post-admin${p.active ? "" : " hidden-post"}" data-id="${p.id}" id="review-${p.id}">
-      <div class="pa-photo">${p.image_url ? `<img src="${esc(p.image_url)}" alt="">` : `<div class="pa-nophoto">No photo</div>`}
-        <label class="btn btn-sm btn-ghost pa-replace">${p.image_url ? "Replace photo" : "Add photo"}<input type="file" accept="image/jpeg,image/png,image/webp" hidden data-act="photo"></label></div>
+      <div class="pa-photo">${(() => { const ph = photosOf(p); return `${ph.length ? `<img src="${esc(ph[0])}" alt="">` : `<div class="pa-nophoto">No photo</div>`}
+        ${ph.length > 1 || ph.length ? `<div class="pa-thumbs">${ph.map((u, i) => `<span class="pa-thumb${i ? "" : " cover"}" data-i="${i}"><img src="${esc(u)}" alt="Photo ${i + 1}">
+          ${i ? `<button type="button" class="pa-tbtn pa-cover" data-act="cover" title="Make this the cover" aria-label="Make photo ${i + 1} the cover">★</button>` : ""}
+          <button type="button" class="pa-tbtn pa-x" data-act="remove-photo" title="Remove this photo" aria-label="Remove photo ${i + 1}">×</button></span>`).join("")}</div>` : ""}
+        ${ph.length < MAX_PHOTOS ? `<label class="btn btn-sm btn-ghost pa-replace">${ph.length ? `Add photos (${ph.length}/${MAX_PHOTOS})` : "Add photos"}<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden data-act="photo"></label>` : `<span class="muted" style="font-size:.8rem">${MAX_PHOTOS} photos (max)</span>`}`; })()}</div>
       <div class="pa-fields">
         ${p.order_id ? `<div class="pa-from" style="grid-column:1/-1;font-size:.88rem">${p.active ? "" : `<span class="badge pending-review">New, waiting for approval</span> `}Sent by the customer from order ${p.order ? `<a href="index.html#${p.order.id}">MT-${p.order.order_number}</a>` : "(deleted order)"} · ${fmtDate(p.created_at)}${p.active ? "" : " · tick Visible and save to show it on the site"}</div>` : ""}
         <label class="fld">Type<select name="kind"><option value="instagram" ${p.kind === "instagram" ? "selected" : ""}>Instagram</option><option value="review" ${p.kind === "review" ? "selected" : ""}>Review</option><option value="custom_order" ${p.kind === "custom_order" ? "selected" : ""}>Custom order</option></select></label>
@@ -136,14 +150,19 @@ async function saveAll() {
 requireAdmin().then(() => {
   $("#add-post").addEventListener("submit", async e => {
     e.preventDefault();
-    const f = e.target, file = f.elements.photo.files[0];
+    const f = e.target, files = [...f.elements.photo.files], file = files[0];
     const row = { kind: f.elements.kind.value, author: f.elements.author.value.trim() || null, body: f.elements.body.value.trim() || null,
                   rating: f.elements.rating.value ? Number(f.elements.rating.value) : null, link: f.elements.link.value.trim() || null };
     if (!file && !row.body) return toast("Add a photo or a quote");
     if (row.link && !https(row.link)) return toast("The link must start with https://");
+    if (files.length > MAX_PHOTOS) return toast(`Up to ${MAX_PHOTOS} photos per post`);
     const btn = $("#add-btn"); btn.disabled = true; btn.textContent = "Adding…";
     try {
-      if (file) row.image_url = await uploadPhoto(file);
+      if (files.length) {
+        row.images = [];
+        for (const [i, fl] of files.entries()) { btn.textContent = `Uploading ${i + 1}/${files.length}…`; row.images.push(await uploadPhoto(fl)); }
+        row.image_url = row.images[0];
+      }
       const top = posts.length ? Math.min(...posts.map(p => p.sort)) : 100;
       const { error } = await sb.from("community_posts").insert({ ...row, sort: top - 1 });
       if (error) throw error;
@@ -155,25 +174,38 @@ requireAdmin().then(() => {
   $("#rows").addEventListener("input", markDirty);
   $("#rows").addEventListener("change", async e => {
     if (e.target.dataset.act !== "photo") return markDirty();
-    const el = e.target.closest(".post-admin"), p = posts.find(x => String(x.id) === el.dataset.id), file = e.target.files[0];
-    if (!file) return;
-    if (markDirty() && !confirm("You have unsaved edits. Replacing the photo reloads the list and discards them. Continue?")) return;
+    const el = e.target.closest(".post-admin"), p = posts.find(x => String(x.id) === el.dataset.id), files = [...e.target.files];
+    if (!files.length) return;
+    const have = photosOf(p), room = MAX_PHOTOS - have.length;
+    if (files.length > room) { e.target.value = ""; return toast(`This post has room for ${room} more photo${room === 1 ? "" : "s"} (max ${MAX_PHOTOS})`); }
+    if (markDirty() && !confirm("You have unsaved edits. Adding photos reloads the list and discards them. Continue?")) { e.target.value = ""; return; }
     try {
-      toast("Uploading…");
-      const url = await uploadPhoto(file);
-      const { error } = await sb.from("community_posts").update({ image_url: url }).eq("id", p.id);
-      if (error) throw error;
-      const old = pathOf(p.image_url); if (old) await sb.storage.from(BUCKET).remove([old]);
-      toast("Photo updated"); load();
+      const urls = [];
+      for (const [i, fl] of files.entries()) { toast(`Uploading ${i + 1}/${files.length}…`); urls.push(await uploadPhoto(fl)); }
+      await savePhotos(p, [...have, ...urls]);
+      toast(`Added ${urls.length} photo${urls.length === 1 ? "" : "s"}`); load();
     } catch (err) { toast(err.message); }
   });
   $("#rows").addEventListener("click", async e => {
-    if (e.target.dataset.act !== "delete") return;
+    const act = e.target.dataset.act;
+    if (act === "cover" || act === "remove-photo") {
+      const el = e.target.closest(".post-admin"), p = posts.find(x => String(x.id) === el.dataset.id), i = Number(e.target.closest(".pa-thumb").dataset.i);
+      const have = photosOf(p), url = have[i];
+      if (act === "remove-photo" && !confirm(`Remove photo ${i + 1}${i === 0 ? " (the cover)" : ""} from this post? This can't be undone.`)) return;
+      if (markDirty() && !confirm("You have unsaved edits. Changing photos reloads the list and discards them. Continue?")) return;
+      try {
+        if (act === "cover") await savePhotos(p, [url, ...have.filter((_, j) => j !== i)]);
+        else { await savePhotos(p, have.filter((_, j) => j !== i)); await removeStored([url]); }
+        toast(act === "cover" ? "Cover photo changed" : "Photo removed"); load();
+      } catch (err) { toast(err.message); }
+      return;
+    }
+    if (act !== "delete") return;
     const el = e.target.closest(".post-admin"), p = posts.find(x => String(x.id) === el.dataset.id);
     if (!confirm(`Delete this ${p.kind === "review" ? "review" : "post"}${p.author ? ` from ${p.author}` : ""}? This can't be undone.\n(To hide it for now, untick Visible instead.)`)) return;
     const { error } = await sb.from("community_posts").delete().eq("id", p.id);
     if (error) return toast(error.message);
-    const old = pathOf(p.image_url); if (old) await sb.storage.from(BUCKET).remove([old]);
+    await removeStored([...new Set([...photosOf(p), p.image_url].filter(Boolean))]);
     toast("Deleted"); load();
   });
   $("#save-all").addEventListener("click", saveAll);
