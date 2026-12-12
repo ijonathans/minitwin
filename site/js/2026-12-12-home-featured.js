@@ -10,7 +10,9 @@
   const altOf = p => p.kind === "custom_order" ? `MINI TWIN keychains made for ${p.author || "a customer"}` : p.author ? `Photo shared by ${p.author}` : "Customer photo of a MINI TWIN";
   const stars = n => (n ? `<div class="stars" role="img" aria-label="${n} out of 5 stars">${"★".repeat(n)}${"☆".repeat(5 - n)}</div>` : "");
 
-  sb.from("community_posts").select("id, kind, author, body, rating, link, images, image_url, featured_slot")
+  // The tile shows the photo picked in Admin (featured_image) if it's still one of the post's photos, else the cover.
+  const homeIndex = p => Math.max(0, photosOf(p).indexOf(p.featured_image));
+  sb.from("community_posts").select("id, kind, author, body, rating, link, images, image_url, featured_slot, featured_image")
     .eq("active", true).not("featured_slot", "is", null).order("featured_slot").order("sort")
     .then(({ data }) => {
       for (const p of data || []) {
@@ -19,7 +21,7 @@
         const tile = document.createElement("button");
         tile.type = "button"; tile.className = "twin-tile"; tile.dataset.featured = "1";
         tile.setAttribute("aria-label", `${p.author ? `${p.author}: ` : ""}${KIND[p.kind] || "Post"}. Open photos and details`);
-        tile.innerHTML = `<img src="${escH(ph[0])}" alt="${escH(altOf(p))}" loading="lazy" decoding="async">
+        tile.innerHTML = `<img src="${escH(ph[homeIndex(p)])}" alt="${escH(altOf(p))}" loading="lazy" decoding="async">
           ${ph.length > 1 ? `<span class="post-count" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>${ph.length}</span>` : ""}
           ${p.author || p.rating ? `<span class="twin-tile-label" aria-hidden="true">${p.rating ? `<span class="twin-tile-stars">${"★".repeat(p.rating)}</span>` : ""}${p.author ? `<span>${escH(p.author)}</span>` : ""}</span>` : ""}`;
         tile.addEventListener("click", () => openPost(p));
@@ -67,7 +69,7 @@
         <a class="btn btn-sm" href="order.html">Design your mini twin</a>
         <a class="btn-link" href="gallery.html">See the gallery →</a>
       </div>`;
-    show(0);
+    show(homeIndex(p)); // open on the photo they tapped
     document.body.classList.add("lb-open");
     dlg.showModal();
   }
