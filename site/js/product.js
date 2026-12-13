@@ -56,6 +56,7 @@
     $("pp-type").textContent = isCustom(p) ? "Any racquet" : (p.brand || "");
     $("pp-note").textContent = p.note || ""; $("pp-note").hidden = !p.note || isCustom(p);
     $("pp-racquet-box").hidden = !isCustom(p);
+    if (!isCustom(p)) $("pp-match").hidden = true;
     $("pp-photo-note").hidden = !isCustom(p);
     const ok = forSale(p);
     $("pp-add").disabled = !ok; $("pp-add-label").textContent = ok ? "Add to bag" : "Not available right now";
@@ -65,6 +66,13 @@
   // Ask for whatever is missing, one thing at a time, and point at it.
   function need(msg, el) { toast(msg); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => el.focus({ preventScroll: true }), 300); } }
 
+  // "We already make this one": the Custom "Which racquet?" text names a ready-made racquet's hidden keyword (2026-12-13).
+  function matchHint() {
+    const box = $("pp-match"), p = product(); if (!box) return;
+    const hits = p && isCustom(p) ? productsNamedIn($("pp-racquet").value).slice(0, 2) : [];
+    box.hidden = !hits.length;
+    box.innerHTML = hits.length ? `We already make this one: ${hits.map(h => `<a href="product.html?p=${encodeURIComponent(slugify(h.name))}">${escH(h.name)} →</a>`).join(" or ")}` : "";
+  }
   document.addEventListener("DOMContentLoaded", () => {
     picker = createOptionsPicker($("pp-fields"), { onChange: () => price() });
     draw();
@@ -87,6 +95,10 @@
       qty = 1; price(); if (isCustom(p)) $("pp-racquet").value = "";
       openDrawer(true);
     });
-    $("pp-racquet").addEventListener("input", () => $("pp-racquet").removeAttribute("aria-invalid"));
+    $("pp-racquet").addEventListener("input", () => { $("pp-racquet").removeAttribute("aria-invalid"); matchHint(); });
+    // From the Racquets search: product.html?p=custom-mini-racquet&racquet=<what they searched> (2026-12-13)
+    const asked = new URLSearchParams(location.search).get("racquet");
+    if (asked && !$("pp-racquet").value) { $("pp-racquet").value = asked.replace(/[<>]/g, "").slice(0, 100); matchHint(); }
+    document.addEventListener("catalog:ready", matchHint);
   });
 })();

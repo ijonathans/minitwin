@@ -366,3 +366,6 @@ body.has-savebar main { padding-bottom: 7rem; }
 .post-admin.on-home .pa-thumb.home img { outline: 3px solid var(--clay); outline-offset: 1px; }
 .pa-home-hint { display: none; margin: 0; font-size: .75rem; line-height: 1.3; opacity: .8; max-width: 140px; }
 .post-admin.on-home .pa-home-hint { display: block; }
+
+/* Products: hidden search keywords (2026-12-13) */
+.f-keys { grid-column: 1 / -1; }

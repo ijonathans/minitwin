@@ -33,6 +33,7 @@
     <div class="form-2">
       <label>Photos (up to 8, first = main; resized automatically)<input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required></label>
       <label>Note shown on the shop card (optional)<input name="note"></label>
+      <label>Search keywords (optional, never shown; commas between)<input name="keywords" maxlength="300" placeholder="e.g. Defyer, Wilson Defyer, DFX"></label>
     </div>
     <div class="toolbar"><label class="check"><input type="checkbox" name="featured"> Featured on home page</label>
       <label class="check"><input type="checkbox" name="requires_photo"> Customer must upload a racquet photo</label>
@@ -135,6 +136,7 @@ async function loadProducts() {
       <label class="fld f-price">Price ($)<input name="price" type="number" min="0" step="0.01" inputmode="decimal" value="${(p.price_cents / 100).toFixed(2)}"></label>
       <label class="fld f-sort">Order<input name="sort" type="number" inputmode="numeric" value="${p.sort}"></label>
       <label class="fld f-note">Note on shop card<input name="note" value="${esc(p.note || "")}" placeholder="Optional"></label>
+      <label class="fld f-keys" title="Real racquet names shoppers might search for. Used only for matching on the Racquets search and the Custom page; never shown.">Search keywords <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">(hidden, commas between)</span><input name="keywords" maxlength="300" value="${esc(p.keywords || "")}" placeholder="${p.id === "custom-twin" ? "Not needed for Custom" : "e.g. Defyer, Wilson Defyer, DFX"}"></label>
       <div class="f-toggles">
         <label class="check"><input name="active" type="checkbox" ${p.active ? "checked" : ""}> Visible</label>
         <label class="check"><input name="featured" type="checkbox" ${p.featured ? "checked" : ""}> Featured</label>
@@ -306,6 +308,7 @@ requireAdmin().then(() => {
           name: val(row, "name").trim(), brand: val(row, "brand").trim(), price_cents: cents(val(row, "price")),
           sort: parseInt(val(row, "sort")) || 0, featured: val(row, "featured"), requires_photo: val(row, "requires_photo"),
           active: val(row, "active"), for_sale: val(row, "for_sale"), note: val(row, "note").trim() || null,
+          keywords: val(row, "keywords").split(",").map(k => k.trim().replace(/\s+/g, " ")).filter(Boolean).join(", "),
         }).eq("id", row.dataset.id);
         if (!res.error) { const b = $(".status-badge", row), live = val(row, "active"); b.className = `badge status-badge ${live ? "paid" : "pending_payment"}`; b.textContent = live ? "Live" : "Hidden"; }
       } else if (row.matches(".opt")) {
@@ -404,7 +407,7 @@ requireAdmin().then(() => {
       const images = await uploadPhotos(id, files, (n, t) => btn.textContent = `Uploading ${n} of ${t}...`);
       const { error } = await sb.from("products").insert({
         id, name: f.get("name").trim(), brand: f.get("brand").trim(), price_cents: cents(f.get("price")), images,
-        note: f.get("note")?.trim() || null, featured: !!f.get("featured"), requires_photo: !!f.get("requires_photo"), for_sale: !!f.get("for_sale"),
+        note: f.get("note")?.trim() || null, keywords: (f.get("keywords") || "").split(",").map(k => k.trim()).filter(Boolean).join(", "), featured: !!f.get("featured"), requires_photo: !!f.get("requires_photo"), for_sale: !!f.get("for_sale"),
         sort: (document.querySelectorAll("#p-rows tr").length + 1) * 10,
       });
       if (error) throw error.code === "23505" ? new Error("A product with that type + name already exists") : error;

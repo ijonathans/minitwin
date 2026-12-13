@@ -28,6 +28,12 @@
 </div></section>
 <section class="section store-section"><div class="container">
   <!-- Product cards (2026-12-08): photo, type, price and a button (no names). Custom Mini Racquet first. Each opens product.html?p=<name-slug>. -->
+  <!-- Search (2026-12-13): matches names and the hidden keywords from Admin → Products; no match offers Custom with what they typed. -->
+  <div class="store-search" role="search">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="store-q" type="search" placeholder="Search your racquet, like Pure Aero or EZONE" autocomplete="off" enterkeyhint="search" aria-label="Search racquets" maxlength="100">
+  </div>
+  <p class="store-count" id="store-count" aria-live="polite" hidden></p>
   <div class="store-grid" id="store-grid" aria-label="Racquets"></div>
 </div></section>
 </main>

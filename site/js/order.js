@@ -10,11 +10,25 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const isCustom = p => p.id === "custom-twin";
   const forSale = p => PRODUCTS.some(x => x.id === p.id);
+  const qEl = document.getElementById("store-q"), countEl = document.getElementById("store-count");
+  // Search (2026-12-13): name, type and hidden keywords (products.js searchProducts). The Custom card always stays last while
+  // searching, and its links carry what they typed into "Which racquet?" (product.html?p=custom-mini-racquet&racquet=…).
   function draw() {
-    const list = [...ALL_PRODUCTS].sort((a, b) => isCustom(b) - isCustom(a));
+    const all = [...ALL_PRODUCTS].sort((a, b) => isCustom(b) - isCustom(a));
+    const q = (qEl?.value || "").trim();
+    let list = all, customHref = null, miss = "";
+    if (q) {
+      const hits = searchProducts(q, all.filter(p => !isCustom(p)));
+      const custom = all.find(isCustom);
+      list = custom ? [...hits, custom] : hits;
+      if (custom) customHref = `product.html?p=${encodeURIComponent(slugify(custom.name))}&racquet=${encodeURIComponent(q.slice(0, 100))}`;
+      miss = `${hits.length ? "Not the one?" : "Not in our racquets yet?"} We'll make “${esc(q)}” as a Custom Mini Racquet.`;
+      countEl.hidden = false;
+      countEl.textContent = hits.length ? `${hits.length} ready-made match${hits.length === 1 ? "" : "es"} for “${q}”` : `No ready-made match for “${q}”, but we can make it.`;
+    } else if (countEl) countEl.hidden = true;
     grid.innerHTML = list.map((p, i) => {
-      const src = (p.images && p.images[0]) || p.img, href = `product.html?p=${encodeURIComponent(slugify(p.name))}`;
-      const btn = isCustom(p) ? `<a class="btn btn-sm store-btn" href="${href}">Choose racquet</a>`
+      const src = (p.images && p.images[0]) || p.img, href = isCustom(p) && customHref ? customHref : `product.html?p=${encodeURIComponent(slugify(p.name))}`;
+      const btn = isCustom(p) ? `${miss ? `<p class="store-miss">${miss}</p>` : ""}<a class="btn btn-sm store-btn" href="${href}">${miss ? "Make it custom" : "Choose racquet"}</a>`
         : forSale(p) ? `<button type="button" class="btn btn-sm btn-ghost store-btn" data-add="${esc(p.id)}" aria-haspopup="dialog">Add to cart</button>`
         : `<button type="button" class="btn btn-sm btn-ghost store-btn" disabled>Not available</button>`;
       return `<article class="store-card">
@@ -92,6 +106,10 @@
     document.addEventListener("catalog:ready", () => { if (dlg.open) { picker.draw(); price(); } });
   });
 
+  if (qEl) {
+    const fromUrl = new URLSearchParams(location.search).get("q"); if (fromUrl) qEl.value = fromUrl.slice(0, 100);
+    qEl.addEventListener("input", draw);
+  }
   draw();
   document.addEventListener("catalog:ready", draw);
   grid.addEventListener("click", e => {

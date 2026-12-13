@@ -68,6 +68,7 @@ const CATALOG = (async () => {
       id: r.id, brand: r.brand, name: r.name, price: r.price_cents / 100, img: r.img,
       images: (r.images && r.images.length ? r.images : [r.img]).filter(Boolean),
       featured: r.featured, requiresPhoto: r.requires_photo, note: r.note || undefined, forSale: r.for_sale !== false,
+      keywords: r.keywords || "",
     }));
     if (!rows.some(r => r.forSale)) throw new Error("nothing for sale");
     PRODUCTS.splice(0, PRODUCTS.length, ...rows.filter(r => r.forSale));
@@ -94,3 +95,19 @@ const CATALOG = (async () => {
     document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", fire) : fire();
   }
 })();
+
+// ---- Racquet search (2026-12-13) ----
+// Each product can have hidden keywords in Admin → Products (real model names, e.g. "Defyer, EZONE 100"). They're only used
+// for matching and are never shown. searchProducts: Racquets page search box. productsNamedIn: Custom page "Which racquet?" hint.
+const normWords = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const productKeywords = p => String(p.keywords || "").split(",").map(normWords).filter(k => k.length >= 3);
+const keywordIn = (p, text) => { const t = ` ${normWords(text)} `, tc = t.replace(/ /g, "");
+  return productKeywords(p).some(k => t.includes(` ${k} `) || (k.length >= 4 && tc.includes(k.replace(/ /g, "")))); };
+function searchProducts(q, list = ALL_PRODUCTS) {
+  const words = normWords(q).split(" ").filter(Boolean); if (!words.length) return list;
+  return list.filter(p => {
+    const hay = normWords([p.name, p.brand, p.keywords].join(" ")), compact = hay.replace(/ /g, "");
+    return words.every(w => hay.includes(w) || compact.includes(w)) || keywordIn(p, q);
+  });
+}
+function productsNamedIn(text) { return normWords(text).length < 3 ? [] : ALL_PRODUCTS.filter(p => p.id !== "custom-twin" && keywordIn(p, text)); }
