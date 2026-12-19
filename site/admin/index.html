@@ -113,7 +113,7 @@ function draw() {
   const list = visible();
   $("#rows").innerHTML = list.length ? list.map(o => `
     <tr class="clickable" data-id="${o.id}" tabindex="0">
-      <td data-label="Order"><strong>MT-${o.order_number}</strong>${o.order_items.some(i => i.photo_path) ? ' <span class="muted" style="font-size:.8rem">· photo</span>' : ""}${o.is_gift ? `<span class="src-badge gift" title="Free order for an influencer">🎁 Gifted${influencers[o.influencer_id] ? ` · ${esc(handleOf(influencers[o.influencer_id]))}` : ""}</span>` : ""}${o.is_manual ? `<span class="src-badge" title="Entered by hand (offline sale)">Manual${o.status === "pending_payment" ? " · Not paid" : o.payment_method ? ` · ${esc(o.payment_method)}` : ""}</span>` : ""}${o.affiliate_id ? `<span class="src-badge" title="Used this influencer's code">${esc(handleOf(influencers[o.affiliate_id]) || "Influencer code")}</span>` : ""}${o.store ? `<span class="src-badge" title="${o.is_manual ? "Sold through this shop" : o.store.kind === "influencer" ? "Ordered through this influencer's link" : "Ordered through this shop's QR code"}">${esc(o.store.kind === "influencer" ? handleOf(o.store) || o.store.name : o.store.name)}</span>` : ""}${o.discount_code ? `<span class="src-badge" title="Used a thank-you code">−${usd(o.discount_cents)}</span>` : ""}</td>
+      <td data-label="Order"><strong>MT-${o.order_number}</strong>${o.order_items.some(i => i.photo_path) ? ' <span class="muted" style="font-size:.8rem">· photo</span>' : ""}${o.admin_photos?.length ? ` <span class="muted" style="font-size:.8rem" title="Private order photos">· 📷 ${o.admin_photos.length}</span>` : ""}${o.is_gift ? `<span class="src-badge gift" title="Free order for an influencer">🎁 Gifted${influencers[o.influencer_id] ? ` · ${esc(handleOf(influencers[o.influencer_id]))}` : ""}</span>` : ""}${o.is_manual ? `<span class="src-badge" title="Entered by hand (offline sale)">Manual${o.status === "pending_payment" ? " · Not paid" : o.payment_method ? ` · ${esc(o.payment_method)}` : ""}</span>` : ""}${o.affiliate_id ? `<span class="src-badge" title="Used this influencer's code">${esc(handleOf(influencers[o.affiliate_id]) || "Influencer code")}</span>` : ""}${o.store ? `<span class="src-badge" title="${o.is_manual ? "Sold through this shop" : o.store.kind === "influencer" ? "Ordered through this influencer's link" : "Ordered through this shop's QR code"}">${esc(o.store.kind === "influencer" ? handleOf(o.store) || o.store.name : o.store.name)}</span>` : ""}${o.discount_code ? `<span class="src-badge" title="Used a thank-you code">−${usd(o.discount_cents)}</span>` : ""}</td>
       <td data-label="Date">${fmtDate(o.paid_at || o.created_at)}</td>
       <td data-label="Customer">${esc(o.customer_name || "—")}<br><span class="muted" style="font-size:.8rem">${esc(o.email || "")}</span></td>
       <td data-label="Items">${o.order_items.reduce((n, i) => n + i.qty, 0)}</td>
@@ -201,6 +201,12 @@ async function openOrder(id) {
     </div></div>` : ""}
     <div><h3>Ship to</h3><p>${[a.line1, a.line2, [a.city, a.state, a.postal_code].filter(Boolean).join(" "), a.country].filter(Boolean).map(esc).join("<br>") || (o.is_manual ? (o.status === "pending_payment" ? "Pick up / hand over in person" : "Handed over in person") : "—")}</p></div>
     ${o.notes ? `<div><h3>Customer notes</h3><p style="white-space:pre-wrap">${esc(o.notes)}</p></div>` : ""}
+    <div><h3>Order photos <span class="muted" style="font-size:.85rem;font-weight:400;text-transform:none;letter-spacing:0">(private · only you see these, never emailed)</span></h3>
+      <div class="ship-photos">
+        <div class="ship-thumbs" id="op-thumbs"></div>
+        <div class="muted" id="op-empty" style="font-size:.9rem">No photos yet. Keep progress shots, the finished racquet or packing photos here with the order.</div>
+        <label class="btn btn-sm btn-ghost ship-add" id="op-add"><span id="op-add-text">Add photos</span><input type="file" id="op-files" accept="image/jpeg,image/png,image/webp" multiple hidden></label>
+      </div></div>
     <form class="form card-box" id="edit">
       <label>Status<select name="status">${STATUSES.map(s => `<option value="${s}" ${s === o.status ? "selected" : ""}>${STATUS_LABEL[s]}</option>`).join("")}</select></label>
       <div class="ship-fields" id="ship-fields" ${o.status === "shipped" ? "" : "hidden"}>
@@ -342,6 +348,66 @@ async function openOrder(id) {
     c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
     return await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
   }
+
+  // Private order photos (2026-12-18): saved on the order right away, separate from Save changes. Never emailed.
+  const OP_MAX = 12;
+  let opPaths = [...(o.admin_photos || [])], opBusy = false;
+  const opUrls = opPaths.length ? Object.fromEntries(((await sb.storage.from("order-photos").createSignedUrls(opPaths, 3600)).data || []).map(x => [x.path, x.signedUrl])) : {};
+  const drawOrderPhotos = () => {
+    $("#op-thumbs").innerHTML = opPaths.map((path, i) => `<figure class="ship-thumb"><a href="${esc(opUrls[path] || "")}" target="_blank" rel="noopener" title="Open full size"><img src="${esc(opUrls[path] || "")}" alt="Order photo ${i + 1}"></a><button type="button" class="ship-x" data-op="${i}" aria-label="Remove photo ${i + 1}">×</button></figure>`).join("");
+    $("#op-empty").hidden = opPaths.length > 0;
+    $("#op-add").hidden = opPaths.length >= OP_MAX;
+    $("#op-files").disabled = opBusy;
+    if (!opBusy) $("#op-add-text").textContent = opPaths.length ? "Add more photos" : "Add photos";
+  };
+  const saveOrderPhotos = async next => {
+    const { error } = await sb.from("orders").update({ admin_photos: next }).eq("id", o.id);
+    if (error) return error;
+    opPaths = next; o.admin_photos = [...next]; draw();
+    return null;
+  };
+  drawOrderPhotos();
+  $("#op-files").addEventListener("change", async e => {
+    const picked = [...e.target.files]; e.target.value = "";
+    if (opBusy || !picked.length) return;
+    const files = picked.filter(f => /^image\/(jpeg|png|webp)$/.test(f.type));
+    if (files.length < picked.length) toast("Use JPG, PNG or WEBP photos");
+    const room = OP_MAX - opPaths.length;
+    if (files.length > room) toast(`Up to ${OP_MAX} photos per order. Adding the first ${room}.`);
+    const todo = files.slice(0, room);
+    if (!todo.length) return;
+    opBusy = true; drawOrderPhotos();
+    const uploaded = [];
+    try {
+      for (const [i, file] of todo.entries()) {
+        $("#op-add-text").textContent = `Uploading ${i + 1} of ${todo.length}…`;
+        const path = `orders/${o.id}/${Date.now()}-${i}.jpg`;
+        const { error } = await sb.storage.from("order-photos").upload(path, await shrinkPhoto(file), { contentType: "image/jpeg" });
+        if (error) throw error;
+        uploaded.push(path);
+      }
+    } catch (err) { toast(`Photo upload failed: ${err.message}`); }
+    if (uploaded.length) {
+      const err = await saveOrderPhotos([...opPaths, ...uploaded]);
+      if (err) { await sb.storage.from("order-photos").remove(uploaded); toast(err.message); }
+      else {
+        const signed = (await sb.storage.from("order-photos").createSignedUrls(uploaded, 3600)).data || [];
+        signed.forEach(x => { if (x.signedUrl) opUrls[x.path] = x.signedUrl; });
+        if (uploaded.length === todo.length) toast(`${uploaded.length} photo${uploaded.length === 1 ? "" : "s"} added to MT-${o.order_number}`);
+      }
+    }
+    opBusy = false; drawOrderPhotos();
+  });
+  $("#op-thumbs").addEventListener("click", async e => {
+    const b = e.target.closest("[data-op]"); if (!b || opBusy) return;
+    const i = +b.dataset.op, path = opPaths[i];
+    if (!confirm(`Remove photo ${i + 1} from MT-${o.order_number}? It will be deleted for good.`)) return;
+    opBusy = true; drawOrderPhotos();
+    const err = await saveOrderPhotos(opPaths.filter((_, j) => j !== i));
+    if (err) toast(err.message);
+    else { await sb.storage.from("order-photos").remove([path]); toast("Photo removed"); }
+    opBusy = false; drawOrderPhotos();
+  });
 
   // Shipping: show carrier + tracking when "Shipped" is picked; Check opens the carrier's tracking page.
   const form = $("#edit"), fld = n => form.elements[n];
