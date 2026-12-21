@@ -35,6 +35,7 @@
     <button class="btn btn-sm btn-green" id="export">Export CSV</button>
     <button class="btn btn-sm btn-green" id="new-gift" title="Free order for an influencer: no payment, no receipt">+ Gifted order</button>
     <button class="btn btn-sm btn-green" id="new-manual" title="Offline sale (cash, Venmo…): counts as revenue like an online order">+ Manual order</button>
+    <button class="btn btn-sm btn-green" id="new-etsy" title="Etsy sale entered by hand: counts as revenue, no emails from this site">+ Etsy order</button>
   </div>
 
   <div class="tbl-wrap"><table class="tbl stack">
@@ -62,8 +63,8 @@
 <script>
 const showOpt = v => typeof v === "string" && v.startsWith("Other: ") ? `${v.slice(7)} (custom)`
   : typeof v === "string" && v.startsWith("Hybrid: ") ? `Hybrid, ${v.slice(8)}` : (v ?? ""); // "Hybrid, Black mains / White crosses"
-const FILTERS = { active: ["paid", "printing"], all: STATUSES, ...Object.fromEntries(STATUSES.map(s => [s, [s]])), gifted: STATUSES };
-const FILTER_LABEL = { active: "To do", all: "All", ...STATUS_LABEL, gifted: "🎁 Gifted" };
+const FILTERS = { active: ["paid", "printing"], all: STATUSES, ...Object.fromEntries(STATUSES.map(s => [s, [s]])), gifted: STATUSES, etsy: STATUSES };
+const FILTER_LABEL = { active: "To do", all: "All", ...STATUS_LABEL, gifted: "🎁 Gifted", etsy: "Etsy" };
 // Influencers (stores with kind = "influencer"), by id. Gifted orders point at one through orders.influencer_id.
 let influencers = {};
 const handleOf = i => !i ? "" : i.handle ? `@${i.handle.replace(/^@/, "")}` : i.name;
@@ -84,6 +85,7 @@ async function load() {
   else if (storeFilter) q = q.eq("store_id", storeFilter);
   if (codeFilter) q = q.eq("discount_code", codeFilter);
   if (filter === "gifted") q = q.eq("is_gift", true);
+  if (filter === "etsy") q = q.eq("channel", "etsy");
   const { data, error } = await q.order("created_at", { ascending: false }).limit(500);
   if (error) return toast(error.message);
   orders = data; draw(); stats();
@@ -103,17 +105,17 @@ async function stats() {
 }
 
 function visible() {
-  const q = $("#q").value.trim().toLowerCase().replace(/^mt-/, "");
+  const q = $("#q").value.trim().toLowerCase().replace(/^mt-/, "").replace(/^#/, "");
   return !q ? orders : orders.filter(o =>
     String(o.order_number).includes(q) || (o.email || "").toLowerCase().includes(q) || (o.customer_name || "").toLowerCase().includes(q)
-    || (o.discount_code || "").toLowerCase().includes(q) || (one(o.thanks)?.code || "").toLowerCase().includes(q));
+    || (o.discount_code || "").toLowerCase().includes(q) || (one(o.thanks)?.code || "").toLowerCase().includes(q) || (o.external_order_id || "").includes(q));
 }
 
 function draw() {
   const list = visible();
   $("#rows").innerHTML = list.length ? list.map(o => `
     <tr class="clickable" data-id="${o.id}" tabindex="0">
-      <td data-label="Order"><strong>MT-${o.order_number}</strong>${o.order_items.some(i => i.photo_path) ? ' <span class="muted" style="font-size:.8rem">· photo</span>' : ""}${o.admin_photos?.length ? ` <span class="muted" style="font-size:.8rem" title="Private order photos">· 📷 ${o.admin_photos.length}</span>` : ""}${o.is_gift ? `<span class="src-badge gift" title="Free order for an influencer">🎁 Gifted${influencers[o.influencer_id] ? ` · ${esc(handleOf(influencers[o.influencer_id]))}` : ""}</span>` : ""}${o.is_manual ? `<span class="src-badge" title="Entered by hand (offline sale)">Manual${o.status === "pending_payment" ? " · Not paid" : o.payment_method ? ` · ${esc(o.payment_method)}` : ""}</span>` : ""}${o.affiliate_id ? `<span class="src-badge" title="Used this influencer's code">${esc(handleOf(influencers[o.affiliate_id]) || "Influencer code")}</span>` : ""}${o.store ? `<span class="src-badge" title="${o.is_manual ? "Sold through this shop" : o.store.kind === "influencer" ? "Ordered through this influencer's link" : "Ordered through this shop's QR code"}">${esc(o.store.kind === "influencer" ? handleOf(o.store) || o.store.name : o.store.name)}</span>` : ""}${o.discount_code ? `<span class="src-badge" title="Used a thank-you code">−${usd(o.discount_cents)}</span>` : ""}</td>
+      <td data-label="Order"><strong>MT-${o.order_number}</strong>${o.order_items.some(i => i.photo_path) ? ' <span class="muted" style="font-size:.8rem">· photo</span>' : ""}${o.admin_photos?.length ? ` <span class="muted" style="font-size:.8rem" title="Private order photos">· 📷 ${o.admin_photos.length}</span>` : ""}${o.is_gift ? `<span class="src-badge gift" title="Free order for an influencer">🎁 Gifted${influencers[o.influencer_id] ? ` · ${esc(handleOf(influencers[o.influencer_id]))}` : ""}</span>` : ""}${o.channel === "etsy" ? `<span class="src-badge" style="background:#fde3d6;color:#9a3b12" title="Etsy order">Etsy${o.external_order_id ? ` #${esc(o.external_order_id)}` : ""}</span>` : o.is_manual ? `<span class="src-badge" title="Entered by hand (offline sale)">Manual${o.status === "pending_payment" ? " · Not paid" : o.payment_method ? ` · ${esc(o.payment_method)}` : ""}</span>` : ""}${o.affiliate_id ? `<span class="src-badge" title="Used this influencer's code">${esc(handleOf(influencers[o.affiliate_id]) || "Influencer code")}</span>` : ""}${o.store ? `<span class="src-badge" title="${o.is_manual ? "Sold through this shop" : o.store.kind === "influencer" ? "Ordered through this influencer's link" : "Ordered through this shop's QR code"}">${esc(o.store.kind === "influencer" ? handleOf(o.store) || o.store.name : o.store.name)}</span>` : ""}${o.discount_code ? `<span class="src-badge" title="Used a thank-you code">−${usd(o.discount_cents)}</span>` : ""}</td>
       <td data-label="Date">${fmtDate(o.paid_at || o.created_at)}</td>
       <td data-label="Customer">${esc(o.customer_name || "—")}<br><span class="muted" style="font-size:.8rem">${esc(o.email || "")}</span></td>
       <td data-label="Items">${o.order_items.reduce((n, i) => n + i.qty, 0)}</td>
@@ -176,13 +178,13 @@ async function openOrder(id) {
       ${o.discount_cents && !o.is_gift && !(o.is_manual && !o.discount_code) ? `<div class="item-row"><div>Discount: code ${esc(o.discount_code)} <span class="muted" style="font-size:.85rem">(${codeFrom.data?.kind === "promo" ? `promo code · <a href="discounts.html">Discounts</a>` : codeFrom.data?.kind === "affiliate" ? `influencer code · <a href="influencers.html">Influencers</a>` : `from ${orderLink(fromOrder)}`})</span></div><div>−${usd(o.discount_cents)}</div></div>` : ""}
       <div class="item-row"><div>Shipping</div><div>${o.shipping_cents ? usd(o.shipping_cents) : "Free"}</div></div>
       <div class="item-row"><div><strong>Total</strong></div><div><strong>${usd(o.total_cents)}</strong></div></div>
-      <div style="margin-top:.5rem">${o.is_manual ? `<span class="muted" style="font-size:.9rem">Entered by hand · ${o.status === "pending_payment" ? "<strong>not paid yet</strong>" : `paid with <strong>${esc(o.payment_method || "—")}</strong>`}</span>` : stripeLink(o)}</div></div>
+      <div style="margin-top:.5rem">${o.channel === "etsy" ? `<span class="muted" style="font-size:.9rem">Etsy order <strong>#${esc(o.external_order_id || "—")}</strong></span>${o.external_order_id ? ` <button type="button" class="btn btn-sm btn-ghost" id="copy-etsy">Copy Etsy #</button>` : ""}` : o.is_manual ? `<span class="muted" style="font-size:.9rem">Entered by hand · ${o.status === "pending_payment" ? "<strong>not paid yet</strong>" : `paid with <strong>${esc(o.payment_method || "—")}</strong>`}</span>` : stripeLink(o)}</div></div>
     ${o.store ? `<div><h3>Source</h3><p>${o.store.kind === "influencer"
       ? `Ordered through <strong>${esc(o.store.name)}</strong>'s link · <a href="influencers.html">Influencers</a>`
       : o.is_manual ? `Sold through <strong>${esc(o.store.name)}</strong> · <a href="stores.html">Stores</a>` : `Ordered through <strong>${esc(o.store.name)}</strong>'s QR code · <a href="stores.html">Stores</a>`}</p></div>` : ""}
     ${o.affiliate_id ? `<div><h3>Influencer code</h3><p>Used <strong>${esc(influencers[o.affiliate_id]?.name || "an influencer")}</strong>'s code <strong>${esc(o.discount_code || "")}</strong>${o.commission_cents != null ? ` · commission ${usd(o.commission_cents)}${PAID.includes(o.status) ? "" : " (only owed once paid)"}` : ""} · <a href="influencers.html">Influencers</a></p></div>` : ""}
     ${o.is_gift ? giftHTML(o) : ""}
-    ${o.status === "shipped" ? reviewHTML(o, review) : ""}
+    ${o.status === "shipped" && o.channel !== "etsy" ? reviewHTML(o, review) : ""}
     ${codeHTML}
     <div><h3>Customer</h3><p>${esc(o.customer_name || "—")}<br>${o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ""}${o.phone ? `<br>${esc(o.phone)}` : ""}</p></div>
     ${o.status === "pending_payment" && o.is_manual ? `<div><h3>Mark as paid</h3><form class="code-card" id="mark-paid" novalidate>
@@ -221,16 +223,17 @@ async function openOrder(id) {
           <div class="ship-thumbs" id="ship-thumbs"></div>
           <label class="btn btn-sm btn-ghost ship-add" id="ship-add">Add photos<input type="file" id="ship-files" accept="image/jpeg,image/png,image/webp" multiple hidden></label>
         </div>
-        <label class="check"><input type="checkbox" name="notify" ${o.shipped_email_at || (o.is_manual && !o.shipping_address) ? "" : "checked"}> ${o.shipped_email_at
+        <label class="check"><input type="checkbox" name="notify" ${o.shipped_email_at || o.channel === "etsy" || (o.is_manual && !o.shipping_address) ? "" : "checked"}> ${o.shipped_email_at
           ? `Send the shipping email again <span class="muted">(sent ${fmtDate(o.shipped_email_at)})</span>`
-          : `Email ${o.email ? esc(o.email) : "the customer"} their tracking number and photos when I save`}</label>
+          : `Email ${o.email ? esc(o.email) : "the customer"} their tracking number and photos when I save${o.channel === "etsy" ? ` <span class="muted">(usually not needed: Etsy emails the buyer when you mark it shipped on Etsy)</span>` : ""}`}</label>
       </div>
       <label>Internal notes<textarea name="admin_notes" rows="3">${esc(o.admin_notes || "")}</textarea></label>
       <button class="btn btn-green" id="save-order">Save changes</button>
-      <p class="notice">${o.is_manual ? "Manual order: if you refund it, set the status to Refunded here so it leaves your revenue." : "Refunds are issued in Stripe; the order updates to Refunded automatically."}</p>
+      <p class="notice">${o.channel === "etsy" ? "Etsy order: refunds happen on Etsy. If you refund it there, set the status to Refunded here too so it leaves your revenue." : o.is_manual ? "Manual order: if you refund it, set the status to Refunded here so it leaves your revenue." : "Refunds are issued in Stripe; the order updates to Refunded automatically."}</p>
     </form>`;
 
   $("#copy-code")?.addEventListener("click", () => copyText(tk.code, "Code copied"));
+  $("#copy-etsy")?.addEventListener("click", () => copyText(o.external_order_id, "Etsy order # copied"));
   // Manual order that wasn't paid yet: record the payment (counts in revenue from the payment date).
   $("#mark-paid")?.addEventListener("submit", async e => {
     e.preventDefault();
@@ -649,41 +652,48 @@ async function openGiftForm(influencerId = "") {
 // ---- "+ Manual order": an offline sale (cash, Venmo…), counted as revenue like an online order (2026-12-09) ----
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const toCents = v => { const t = String(v ?? "").replace(/[$,\s]/g, ""); if (t === "") return 0; const n = Math.round(parseFloat(t) * 100); return Number.isFinite(n) && n >= 0 ? n : NaN; };
-async function openManualForm() {
+// "+ Etsy order" (2026-12-20) uses the same form with etsy: true: Etsy order #, always paid ("Etsy") and shipped, no emails.
+async function openManualForm({ etsy = false } = {}) {
   let c;
   try { c = await loadCatalog(); } catch (err) { return toast(`Couldn't load products: ${err.message}`); }
   const { data: shopRows } = await sb.from("stores").select("id, name, kind").neq("kind", "influencer").order("name");
   const shops = shopRows || [], today = localDay();
   history.replaceState(null, "", location.pathname + location.search);
-  $("#p-title").textContent = "New manual order";
+  $("#p-title").textContent = etsy ? "New Etsy order" : "New manual order";
+  const BTN = etsy ? "Create Etsy order" : "Create manual order";
   $("#p-body").innerHTML = `<form class="form" id="manual-new" novalidate>
-    <p class="muted" style="margin:0">For a sale outside the website (in person, cash, Venmo…). No card is charged. Paid orders count in revenue and Analytics like an online order, on the sale date. "Not paid yet" orders (someone told you they want one) wait in To do as Pending payment until you mark them paid.</p>
-    <h3>Customer</h3>
+    ${etsy ? `<p class="muted" style="margin:0">Copy the order from Etsy. It goes to To do as Paid and counts in revenue and Analytics on the Etsy order date. No emails are sent from this site (Etsy emails the buyer).</p>` : `<p class="muted" style="margin:0">For a sale outside the website (in person, cash, Venmo…). No card is charged. Paid orders count in revenue and Analytics like an online order, on the sale date. "Not paid yet" orders (someone told you they want one) wait in To do as Pending payment until you mark them paid.</p>`}
+    ${etsy ? `<h3>Etsy order</h3>
+    <div class="gift-grid">
+      <label class="fld">Etsy order #<input name="etsy_order" inputmode="numeric" maxlength="24" autocomplete="off" required placeholder="e.g. 3456789012"></label>
+      <label class="fld">Order date<input name="sold_on" type="date" value="${today}" max="${today}" required></label>
+    </div>` : ""}
+    <h3>${etsy ? "Buyer" : "Customer"}</h3>
     <div class="gift-grid">
       <label class="fld wide">Name<input name="name" autocomplete="off" maxlength="100" required></label>
-      <label class="fld">Email (optional)<input name="email" type="email" maxlength="254" placeholder="for shipping + review emails"></label>
+      <label class="fld">Email (optional)<input name="email" type="email" maxlength="254" placeholder="${etsy ? "only if they gave it to you" : "for shipping + review emails"}"></label>
       <label class="fld">Phone (optional)<input name="phone" type="tel" maxlength="20"></label>
     </div>
     <h3>Racquets</h3>
     <div id="man-items">${giftItemHTML(c, 1, "Racquet", true)}</div>
     <div><button type="button" class="btn btn-sm btn-ghost" id="man-add-item">+ Add another racquet</button></div>
-    <h3>Payment</h3>
-    <div class="man-delivery">
+    <h3>${etsy ? "What they paid" : "Payment"}</h3>
+    <div class="man-delivery" ${etsy ? "hidden" : ""}>
       <label class="check"><input type="radio" name="paid" value="yes" checked> Paid now</label>
       <label class="check"><input type="radio" name="paid" value="no"> Not paid yet <span class="muted">(they told me they want one)</span></label>
     </div>
     <div class="gift-grid">
-      <label class="fld paid-only">Paid with<input name="payment_method" maxlength="40" required placeholder="e.g. Cash, Venmo, Zelle"></label>
-      <label class="fld paid-only">Sale date<input name="sold_on" type="date" value="${today}" max="${today}" required></label>
-      <label class="fld">Discount ($)<input name="discount" inputmode="decimal" placeholder="0.00"></label>
-      <label class="fld ship-only" hidden>Shipping ($)<input name="shipping" inputmode="decimal" placeholder="0.00"></label>
-      ${shops.length ? `<label class="fld wide">Sold through (optional)<select name="store_id"><option value="">No shop</option>${shops.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select></label>` : ""}
+      ${etsy ? "" : `<label class="fld paid-only">Paid with<input name="payment_method" maxlength="40" required placeholder="e.g. Cash, Venmo, Zelle"></label>
+      <label class="fld paid-only">Sale date<input name="sold_on" type="date" value="${today}" max="${today}" required></label>`}
+      <label class="fld">${etsy ? "Etsy coupon / discount ($)" : "Discount ($)"}<input name="discount" inputmode="decimal" placeholder="0.00"></label>
+      <label class="fld ship-only" hidden>${etsy ? "Shipping charged ($)" : "Shipping ($)"}<input name="shipping" inputmode="decimal" placeholder="0.00"></label>
+      ${shops.length && !etsy ? `<label class="fld wide">Sold through (optional)<select name="store_id"><option value="">No shop</option>${shops.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select></label>` : ""}
     </div>
     <div class="item-row"><div><strong>Total</strong> <span class="muted" id="man-breakdown" style="font-size:.85rem"></span></div><div><strong id="man-total">$0.00</strong></div></div>
-    <h3>Delivery</h3>
-    <div class="man-delivery">
-      <label class="check"><input type="radio" name="delivery" value="pickup" checked> <span id="man-pickup-label">Handed over in person</span> <span class="muted" id="man-pickup-hint">(marks it Shipped)</span></label>
-      <label class="check"><input type="radio" name="delivery" value="ship"> Ship it to them <span class="muted">(goes to To do)</span></label>
+    <h3>${etsy ? "Ship to" : "Delivery"}</h3>
+    <div class="man-delivery" ${etsy ? "hidden" : ""}>
+      <label class="check"><input type="radio" name="delivery" value="pickup" ${etsy ? "" : "checked"}> <span id="man-pickup-label">Handed over in person</span> <span class="muted" id="man-pickup-hint">(marks it Shipped)</span></label>
+      <label class="check"><input type="radio" name="delivery" value="ship" ${etsy ? "checked" : ""}> Ship it to them <span class="muted">(goes to To do)</span></label>
     </div>
     <div class="gift-grid ship-only" hidden>
       <label class="fld wide">Street address<input name="line1" maxlength="200"></label>
@@ -691,10 +701,10 @@ async function openManualForm() {
       <label class="fld">City<input name="city" maxlength="100"></label>
       <label class="fld">State<input name="state" maxlength="2" placeholder="GA" style="text-transform:uppercase"></label>
       <label class="fld">ZIP<input name="postal_code" inputmode="numeric" maxlength="10"></label>
-      <label class="check wide"><input type="checkbox" name="send_receipt" disabled> <span id="man-receipt-label">Email them the order confirmation <span class="muted">(add their email first)</span></span></label>
+      <label class="check wide" ${etsy ? "hidden" : ""}><input type="checkbox" name="send_receipt" disabled> <span id="man-receipt-label">Email them the order confirmation <span class="muted">(add their email first)</span></span></label>
     </div>
-    <label class="fld">Notes (optional)<textarea name="notes" rows="3" maxlength="2000"></textarea></label>
-    <button class="btn btn-green" id="man-create">Create manual order</button>
+    <label class="fld">${etsy ? "Personalization / buyer notes (optional)" : "Notes (optional)"}<textarea name="notes" rows="3" maxlength="2000"></textarea></label>
+    <button class="btn btn-green" id="man-create">${BTN}</button>
   </form>`;
   const form = $("#manual-new"), items = $("#man-items"), el = n => form.elements[n];
   const priceFor = fs => {
@@ -747,7 +757,9 @@ async function openManualForm() {
   form.addEventListener("submit", async e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(form)), ls = lines(), shipIt = ship();
-    if ((f.name || "").trim().length < 2) return toast("Enter the customer's name"), el("name").focus();
+    const etsyNo = etsy ? (f.etsy_order || "").replace(/^#/, "").replace(/\s+/g, "") : "";
+    if (etsy && !/^\d{6,20}$/.test(etsyNo)) return toast("Enter the Etsy order number (digits only)"), el("etsy_order").focus();
+    if ((f.name || "").trim().length < 2) return toast(etsy ? "Enter the buyer's name" : "Enter the customer's name"), el("name").focus();
     const missing = ls.findIndex(l => !l.strings || !l.grip);
     if (missing >= 0) return toast(`Racquet ${missing + 1}: pick or type the strings (both colors for a hybrid) and grip`);
     const badPrice = ls.findIndex(l => !Number.isFinite(l.price));
@@ -755,13 +767,13 @@ async function openManualForm() {
     const discount = toCents(f.discount), shipping = shipIt ? toCents(f.shipping) : 0;
     if (!Number.isFinite(discount) || !Number.isFinite(shipping)) return toast("Discount and shipping should be dollar amounts, e.g. 5.00");
     const paid = paidNow();
-    if (paid && !(f.payment_method || "").trim()) return toast("Enter how they paid (e.g. Cash, Venmo)"), el("payment_method").focus();
+    if (paid && !etsy && !(f.payment_method || "").trim()) return toast("Enter how they paid (e.g. Cash, Venmo)"), el("payment_method").focus();
     if (paid && !f.sold_on) return toast("Pick the sale date");
     if (paid && f.sold_on > today) return toast("The sale date can't be in the future");
     if (shipIt && (!(f.line1 || "").trim() || !(f.city || "").trim() || !(f.state || "").trim() || !(f.postal_code || "").trim())) return toast("Enter the full shipping address");
     const noPhoto = ls.findIndex(l => l.needsPhoto && !l.file);
     if (noPhoto >= 0 && !confirm(`Racquet ${noPhoto + 1} usually needs a racquet photo. Create the order without it?`)) return;
-    const btn = $("#man-create"), reset = () => { btn.disabled = false; btn.textContent = "Create manual order"; };
+    const btn = $("#man-create"), reset = () => { btn.disabled = false; btn.textContent = BTN; };
     btn.disabled = true; btn.textContent = "Creating…";
     const blobs = [];
     try { for (const l of ls) blobs.push(l.file ? await shrinkImage(l.file) : null); }
@@ -772,7 +784,8 @@ async function openManualForm() {
       items: ls.map((l, i) => ({ product_id: l.product_id, racquet: l.racquet || null, qty: l.qty, unit_price_cents: l.price, strings: l.strings, grip_brand: l.grip_brand, grip: l.grip, finish: l.finish, photo: blobs[i] ? { type: "image/jpeg" } : undefined })),
       discount_cents: discount, shipping_cents: shipping, paid,
       ...(paid ? { payment_method: f.payment_method, sold_on: f.sold_on === today ? "today" : f.sold_on } : {}),
-      store_id: f.store_id || null, notes: f.notes, send_receipt: paid && shipIt && !!f.send_receipt,
+      store_id: f.store_id || null, notes: f.notes, send_receipt: !etsy && paid && shipIt && !!f.send_receipt,
+      ...(etsy ? { channel: "etsy", external_order_id: etsyNo } : {}),
     } });
     let msg = data?.error;
     if (error && !msg) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }
@@ -844,6 +857,7 @@ requireAdmin().then(async () => {
   $("#store-filter").insertAdjacentHTML("beforeend", group("Shops", (sources || []).filter(s => s.kind !== "influencer")) + group("Influencers", (sources || []).filter(s => s.kind === "influencer")));
   $("#new-gift").addEventListener("click", () => openGiftForm());
   $("#new-manual").addEventListener("click", () => openManualForm());
+  $("#new-etsy").addEventListener("click", () => openManualForm({ etsy: true }));
   $("#ab-rows").addEventListener("click", onDraftClick);
   loadDrafts();
   $("#store-filter").value = storeFilter;
@@ -872,13 +886,13 @@ requireAdmin().then(async () => {
   $("#overlay").addEventListener("click", closePanel);
   document.addEventListener("keydown", e => e.key === "Escape" && closePanel());
   $("#export").addEventListener("click", () => downloadCSV(`minitwin-orders-${new Date().toISOString().slice(0, 10)}.csv`, [
-    ["Order", "Status", "Placed", "Paid", "Shop", "Name", "Email", "Phone", "Address", "City", "State", "Postal", "Country", "Items", "Subtotal", "Code used", "Discount", "Shipping", "Total", "Paid with", "Commission", "Thank-you code", "Tracking", "Notes"],
+    ["Order", "Status", "Placed", "Paid", "Shop", "Name", "Email", "Phone", "Address", "City", "State", "Postal", "Country", "Items", "Subtotal", "Code used", "Discount", "Shipping", "Total", "Paid with", "Commission", "Thank-you code", "Tracking", "Notes", "Etsy order #"],
     ...visible().map(o => { const a = o.shipping_address || {}; return [
-      `MT-${o.order_number}`, STATUS_LABEL[o.status] + (o.is_gift ? " (gifted)" : o.is_manual ? " (manual)" : ""), o.created_at, o.paid_at, o.is_gift ? `Gift: ${handleOf(influencers[o.influencer_id]) || "influencer"}` : o.affiliate_id ? `Code: ${handleOf(influencers[o.affiliate_id]) || "influencer"}` : o.store?.name || "", o.customer_name, o.email, o.phone,
+      `MT-${o.order_number}`, STATUS_LABEL[o.status] + (o.is_gift ? " (gifted)" : o.channel === "etsy" ? " (Etsy)" : o.is_manual ? " (manual)" : ""), o.created_at, o.paid_at, o.is_gift ? `Gift: ${handleOf(influencers[o.influencer_id]) || "influencer"}` : o.affiliate_id ? `Code: ${handleOf(influencers[o.affiliate_id]) || "influencer"}` : o.store?.name || "", o.customer_name, o.email, o.phone,
       [a.line1, a.line2].filter(Boolean).join(", "), a.city, a.state, a.postal_code, a.country,
       o.order_items.map(i => `${i.qty}x ${i.product_name} (strings ${showOpt(i.strings)} / grip ${i.grip_brand ? `${showOpt(i.grip_brand)} ` : ""}${showOpt(i.grip)}${i.finish && i.finish !== "Standard" ? ` / ${i.finish}` : ""})`).join("; "),
       (o.subtotal_cents / 100).toFixed(2), o.discount_code || "", (o.discount_cents / 100).toFixed(2), (o.shipping_cents / 100).toFixed(2), (o.total_cents / 100).toFixed(2), o.is_manual ? (o.status === "pending_payment" ? "Not paid" : o.payment_method || "Manual") : o.is_gift ? "" : "Stripe", o.commission_cents != null ? (o.commission_cents / 100).toFixed(2) : "",
-      one(o.thanks)?.code || "", o.tracking_number, o.notes]; }),
+      one(o.thanks)?.code || "", o.tracking_number, o.notes, o.external_order_id || ""]; }),
   ]));
   const giftFor = new URLSearchParams(location.search).get("gift");
   if (giftFor !== null) { filter = "gifted"; $$("#status-filter .chip").forEach(c => c.setAttribute("aria-pressed", c.dataset.f === filter)); }

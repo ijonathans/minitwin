@@ -6,6 +6,8 @@
 // (ship) or "shipped" (handed over in person), and paid_at is the sale date. Optional receipt email (ship only).
 // paid: false (2026-12-10) = someone told Jonathan they want one but hasn't paid: status "pending_payment", no
 // paid_at / payment_method, no receipt. Admin → Orders shows it in To do and has "Mark as paid".
+// channel: "etsy" (2026-12-20, "+ Etsy order"): an Etsy sale entered by hand. Needs external_order_id (the Etsy
+// order #, digits, unique). Always paid ("Etsy") and shipped to an address; never sends a receipt (Etsy emails the buyer).
 // Returns { order_id, order_number, uploads: [{ index, path, token }] }.
 import { admin, cors, env, hybridStrings, json } from "../_shared/util.ts";
 import { orderConfirmation } from "../_shared/email.ts";
@@ -48,8 +50,17 @@ Deno.serve(async (req) => {
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json({ error: "That email doesn't look right (or leave it empty)." }, 400, h);
   if (digits && !phone) return json({ error: "Phone must be a 10-digit US number (or leave it empty)." }, 400, h);
 
+  // Sales channel (2026-12-20): Etsy orders carry the Etsy order # and are always paid + shipped.
+  const etsy = b?.channel === "etsy";
+  const externalId = etsy ? s(b?.external_order_id, 40).replace(/^#/, "").replace(/\s+/g, "") : "";
+  if (etsy && !/^\d{6,20}$/.test(externalId)) return json({ error: "Enter the Etsy order number (digits only)." }, 400, h);
+  if (etsy) {
+    const { data: dup } = await db.from("orders").select("order_number").eq("channel", "etsy").eq("external_order_id", externalId).maybeSingle();
+    if (dup) return json({ error: `Etsy order ${externalId} is already entered as MT-${dup.order_number}.` }, 409, h);
+  }
+
   // Delivery
-  const ship = b?.delivery === "ship";
+  const ship = etsy || b?.delivery === "ship";
   let address: any = null;
   if (ship) {
     const a = b?.address ?? {};
@@ -61,8 +72,8 @@ Deno.serve(async (req) => {
   }
 
   // Payment + date (only for paid orders)
-  const paid = b?.paid !== false;
-  const payment = paid ? s(b?.payment_method, 40).replace(/[<>]/g, "") : "";
+  const paid = etsy || b?.paid !== false;
+  const payment = etsy ? "Etsy" : paid ? s(b?.payment_method, 40).replace(/[<>]/g, "") : "";
   if (paid && !payment) return json({ error: "Enter how they paid (e.g. Cash, Venmo)." }, 400, h);
   // sold_on: "today" (admin's own today) → now; an earlier day "YYYY-MM-DD" → noon Eastern that day.
   const day = s(b?.sold_on, 10);
@@ -122,7 +133,9 @@ Deno.serve(async (req) => {
     created_at: paidAt, paid_at: paid ? paidAt : null, shipped_at: paid && !ship ? paidAt : null,
     notes, subtotal_cents: subtotal, discount_cents: discount, shipping_cents: shipping, total_cents: total,
     email: email || null, customer_name: name, phone: phone || null, shipping_address: address,
+    channel: etsy ? "etsy" : null, external_order_id: externalId || null,
   }).select("*").single();
+  if (oErr?.code === "23505" && etsy) return json({ error: `Etsy order ${externalId} is already entered.` }, 409, h);
   if (oErr || !order) { console.error(oErr); return json({ error: "Could not create the order." }, 500, h); }
 
   const rows = lines.map((l, i) => ({
@@ -142,7 +155,7 @@ Deno.serve(async (req) => {
 
   // Optional receipt (only for orders we ship: the confirmation email talks about shipping).
   let receipt = false;
-  if (b?.send_receipt && paid && ship && email) {
+  if (b?.send_receipt && paid && ship && email && !etsy) {
     const key = env("RESEND_API_KEY"), from = env("FROM_EMAIL"), adminTo = env("ADMIN_EMAIL");
     const site = env("SITE_URL").split(",")[0].trim().replace(/\/$/, "");
     if (key && from) {
