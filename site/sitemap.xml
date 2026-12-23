@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Public pages + racquets (2026-12-22). Add a line when a racquet is added or renamed in Admin. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://minitwin.store/</loc></url>
+  <url><loc>https://minitwin.store/order</loc></url>
+  <url><loc>https://minitwin.store/team</loc></url>
+  <url><loc>https://minitwin.store/gallery</loc></url>
+  <url><loc>https://minitwin.store/about</loc></url>
+  <url><loc>https://minitwin.store/faq</loc></url>
+  <url><loc>https://minitwin.store/product?p=custom-mini-racquet</loc></url>
+  <url><loc>https://minitwin.store/product?p=silver-spin-2026</loc></url>
+  <url><loc>https://minitwin.store/product?p=red-spin-2026</loc></url>
+  <url><loc>https://minitwin.store/product?p=purple-power-2026</loc></url>
+  <url><loc>https://minitwin.store/product?p=green-control-2026</loc></url>
+  <url><loc>https://minitwin.store/product?p=blue-square-head-power-2025</loc></url>
+  <url><loc>https://minitwin.store/product?p=black-and-white-control-2026</loc></url>
+  <url><loc>https://minitwin.store/product?p=crimson-square-head-spin-2026</loc></url>
+  <url><loc>https://minitwin.store/product?p=mint-power-2024</loc></url>
+</urlset>

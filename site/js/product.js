@@ -29,6 +29,10 @@
     $("pp-price").textContent = money(unit);
     $("pp-add-price").textContent = money(unit * qty);
     $("pp-qty").textContent = qty;
+    // Pair offer (2026-12-22): shown only while one mini pays shipping and two ship free; the numbers follow the live settings.
+    const pair = $("pp-pair");
+    pair.hidden = !(unit < SHIPPING.freeOver && unit * 2 >= SHIPPING.freeOver && SHIPPING.flat > 0);
+    pair.innerHTML = `<strong>One for you, one for your partner.</strong> 1 mini is ${money(unit + SHIPPING.flat)} shipped. 2 are ${money(unit * 2)} with free shipping.`;
     document.querySelectorAll(".free-over").forEach(el => el.textContent = SHIPPING.freeOver.toFixed(0));
   }
 
@@ -46,6 +50,30 @@
     if (pics.length) show(0);
   }
 
+  // Product details for Google (2026-12-22): name, photos, price, stock, shipping and returns as schema.org JSON-LD.
+  // Built from the live catalog and settings, so it always matches the page. No ratings until product pages show real reviews.
+  function productData(p, ok) {
+    const abs = u => new URL(u, location.origin + "/").href;
+    const photos = (isCustom(p) ? CUSTOM_PHOTOS.map(x => x.src) : (p.images && p.images.length) ? p.images : [p.img]).filter(Boolean).map(abs);
+    const us = { "@type": "DefinedRegion", addressCountry: "US" };
+    const url = `${location.origin}/product?p=${encodeURIComponent(slugify(p.name))}`;
+    const data = {
+      "@context": "https://schema.org", "@type": "Product",
+      name: isCustom(p) ? "Custom Mini Tennis Racquet Keychain" : `${p.name} Mini Tennis Racquet Keychain`,
+      description: isCustom(p) ? "Handmade mini tennis racquet keychain made to match any racquet you choose, with your string color, grip brand and grip color."
+        : `${p.note ? p.note + " " : ""}Handmade mini tennis racquet keychain with real strings and a wrapped grip.`,
+      image: photos, url, brand: { "@type": "Brand", name: "MINI TWIN" },
+      offers: { "@type": "Offer", url, price: p.price.toFixed(2), priceCurrency: "USD", itemCondition: "https://schema.org/NewCondition",
+        availability: `https://schema.org/${ok ? "InStock" : "OutOfStock"}`, seller: { "@type": "Organization", name: "MINI TWIN" },
+        shippingDetails: { "@type": "OfferShippingDetails", shippingDestination: us,
+          shippingRate: { "@type": "MonetaryAmount", value: (p.price >= SHIPPING.freeOver ? 0 : SHIPPING.flat).toFixed(2), currency: "USD" } },
+        hasMerchantReturnPolicy: { "@type": "MerchantReturnPolicy", applicableCountry: "US", returnPolicyCategory: "https://schema.org/MerchantReturnNotPermitted" } },
+    };
+    let el = $("pp-data");
+    if (!el) { el = document.createElement("script"); el.type = "application/ld+json"; el.id = "pp-data"; document.head.append(el); }
+    el.textContent = JSON.stringify(data);
+  }
+
   function draw() {
     const p = product();
     $("pp-layout").hidden = !p; $("pp-missing").hidden = !!p;
@@ -60,7 +88,7 @@
     $("pp-photo-note").hidden = !isCustom(p);
     const ok = forSale(p);
     $("pp-add").disabled = !ok; $("pp-add-label").textContent = ok ? "Add to bag" : "Not available right now";
-    drawMedia(p); drawFields();
+    drawMedia(p); drawFields(); productData(p, ok);
   }
 
   // Ask for whatever is missing, one thing at a time, and point at it.

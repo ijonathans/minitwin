@@ -97,20 +97,27 @@ const Cart = {
       </div>`;
     }).join("");
   },
-  totalsHTML(disc = null) {
+  // One mini in the cart (2026-12-22): what a second one really adds, since it also removes the shipping charge.
+  pairHTML(pct, left, link) {
+    const u = this.count() === 1 ? this.unit(this.items[0]) : 0;
+    if (!u || left > u) return `<p class="notice">Add ${money(left)} more for free shipping.</p>`;
+    const extra = Math.round(u * 100 * (100 - pct) / 100) / 100 - SHIPPING.flat;
+    return `<p class="pair-note"><strong>Add a second for ${money(extra)} more, shipping included.</strong>${link ? ` <a href="product.html?p=custom-mini-racquet">Pick your partner's racquet →</a>` : ""}</p>`;
+  },
+  totalsHTML(disc = null, link = false) {
     const t = this.totals(disc?.percent || 0);
     const left = SHIPPING.freeOver - t.subtotal;
     return `<div class="sum-row"><span>Subtotal</span><span>${money(t.subtotal)}</span></div>
       ${t.discount ? `<div class="sum-row sum-discount"><span>Discount (${escH(disc.code)}, ${disc.percent}% off)</span><span>−${money(t.discount)}</span></div>` : ""}
       <div class="sum-row"><span>Shipping (est.)</span><span>${t.shipping ? money(t.shipping) : "Free"}</span></div>
-      ${t.subtotal && left > 0 ? `<p class="notice">Add ${money(left)} more for free shipping.</p>` : ""}
+      ${t.subtotal && left > 0 ? this.pairHTML(disc?.percent || 0, left, link) : ""}
       <div class="sum-row sum-total"><span>Total</span><span>${money(t.total)}</span></div>`;
   },
   render() {
     document.querySelectorAll(".cart-count").forEach(el => { el.textContent = this.count(); el.dataset.n = this.count(); });
     const items = document.getElementById("drawer-items"); if (!items) return;
     items.innerHTML = this.linesHTML();
-    document.getElementById("drawer-totals").innerHTML = this.totalsHTML();
+    document.getElementById("drawer-totals").innerHTML = this.totalsHTML(null, true);
     document.getElementById("checkout-btn").hidden = !this.items.length;
     document.dispatchEvent(new Event("cart:change"));
   },
@@ -191,11 +198,6 @@ document.addEventListener("DOMContentLoaded", () => {
     else if (t.matches(".menu-btn")) { const n = document.querySelector(".nav"); n.classList.toggle("open"); t.setAttribute("aria-expanded", n.classList.contains("open")); }
   });
   document.addEventListener("keydown", e => { if (e.key === "Escape") openDrawer(false); });
-
-  // Newsletter (front-end only — connect to Mailchimp/ConvertKit action URL later)
-  document.querySelectorAll(".newsletter form").forEach(f => f.addEventListener("submit", e => {
-    e.preventDefault(); f.innerHTML = `<p><strong>You're on the list.</strong> See you on court.</p>`;
-  }));
 
   Cart.render();
   if (landing.code && !document.getElementById("checkout-form")) toast(`Code ${landing.code} will be applied at checkout`);

@@ -102,12 +102,6 @@ select:focus, input:focus, textarea:focus { outline: 2px solid var(--green); out
 .features li { list-style: none; padding-left: 1.75rem; position: relative; }
 .features li::before { content: ""; position: absolute; left: 0; top: .45em; width: 14px; height: 14px; border-radius: 50%; background: var(--ball); border: 2px solid var(--green); }
 
-/* Newsletter */
-.newsletter { background: var(--clay); color: var(--chalk); padding: 2.5rem 0; }
-.newsletter .container { display: grid; gap: 1rem; align-items: center; }
-.newsletter form { display: flex; gap: .5rem; flex-wrap: wrap; }
-.newsletter input { flex: 1 1 220px; background: var(--chalk); border: 0; }
-@media (min-width: 900px) { .newsletter .container { grid-template-columns: 1fr 1fr; } }
 
 /* Footer */
 .footer { background: var(--green); color: var(--chalk); padding: 3.5rem 0 2rem; font-size: .95rem; }
@@ -342,11 +336,6 @@ select:focus, input:focus, textarea:focus { outline: 0; border-color: var(--gree
 .price-band .btn-ghost:hover { background: var(--green); color: var(--chalk); }
 .browse-more .btn { padding: .9rem 2rem; font-size: 1rem; }
 
-/* Newsletter: quiet */
-.newsletter { background: var(--surface); color: var(--green); border-top: 1px solid var(--line); padding: clamp(3rem, 6vw, 4.5rem) 0; }
-.newsletter h2 { font-size: clamp(1.5rem, 3vw, 2rem); }
-.newsletter p { color: var(--ink-soft); }
-.newsletter input { border: 1px solid var(--line); background: var(--chalk); }
 
 /* Footer */
 .footer { padding: 4rem 0 2rem; font-size: .9rem; }
@@ -473,7 +462,7 @@ details[open] summary::after { transform: rotate(45deg); }
    Breakpoints used across the site:
      phone   < 600px   · small-phone tweaks at 380px
      tablet  600–899px (single column; grids go 2–3 across)
-     laptop  900px+    (two-column layouts: split, order, checkout, newsletter); header switches to the menu button under 768px
+     laptop  900px+    (two-column layouts: split, order, checkout); header switches to the menu button under 768px
      large   1600px+   (slightly bigger type, wider content)
    Touch rules use (pointer: coarse) so they apply to any touch screen, phone or tablet. */
 
@@ -827,3 +816,30 @@ body.lb-open { overflow: hidden; }
 .pp-match { margin: -.35rem 0 .9rem; padding: .6rem .8rem; border-radius: 10px; background: #f3f7dc; border: 1px solid #dfe9a8; font-size: .92rem; }
 .pp-match a { font-weight: 600; }
 @media (max-width: 899px) { .store-search input { font-size: 16px; } }
+
+/* ---------- Home "From real players", pair offer, Team page (2026-12-22) ---------- */
+.proof { background: var(--surface); padding-block: clamp(2.5rem, 6vw, 4rem); }
+.proof-grid { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.proof-card { display: grid; gap: 1.25rem; align-content: start; }
+.proof-photos { display: grid; gap: .6rem; }
+.proof-photos.n2 { grid-template-columns: repeat(2, 1fr); } .proof-photos.n3 { grid-template-columns: repeat(3, 1fr); }
+.proof-photos img { width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; border-radius: var(--radius); }
+.proof-text { display: grid; gap: .75rem; align-content: center; min-width: 0; }
+.proof-text blockquote { font-size: 1.1rem; line-height: 1.5; overflow-wrap: anywhere; }
+.proof-text figcaption { font-size: .95rem; overflow-wrap: anywhere; }
+.proof-grid.is-one { grid-template-columns: 1fr; }
+.is-one .proof-text blockquote { font-size: clamp(1.2rem, 2.4vw, 1.6rem); line-height: 1.4; }
+@media (min-width: 900px) { .is-one .proof-card { grid-template-columns: 1.3fr 1fr; gap: 2.5rem; } }
+.pp-pair, .pair-note { margin: 0; padding: .75rem .9rem; border-radius: 10px; background: var(--chalk-2); color: var(--green); font-size: .95rem; line-height: 1.45; }
+.pp-pair[hidden] { display: none; }
+.pair-note { margin: .5rem 0; }
+.pair-note a { font-weight: 600; white-space: nowrap; }
+.team-prices { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.team-prices th, .team-prices td { padding: 1rem .75rem 1rem 0; text-align: left; border-bottom: 1px solid var(--line); vertical-align: baseline; }
+.team-prices thead th { font: 600 .9rem var(--sans); letter-spacing: 0; }
+.team-prices tbody th { font: 600 1.1rem var(--sans); letter-spacing: 0; }
+.team-prices .each { font-weight: 600; font-size: 1.25rem; }
+.team-code { display: inline-block; padding: .15rem .55rem; border-radius: 6px; background: var(--chalk-2); font: 600 .95rem var(--sans); }
+.team-steps { margin: 0 0 1.75rem 1.2rem; display: grid; gap: .6rem; }
+.team-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
+@media (max-width: 599px) { .team-actions .btn { flex: 1 1 100%; text-align: center; } .team-prices th, .team-prices td { padding-right: .4rem; } .team-prices tbody th { font-size: 1rem; } }
