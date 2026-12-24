@@ -14,6 +14,7 @@
   // Search (2026-12-13): name, type and hidden keywords (products.js searchProducts). The Custom card always stays last while
   // searching, and its links carry what they typed into "Which racquet?" (product.html?p=custom-mini-racquet&racquet=…).
   function draw() {
+    grid.removeAttribute("aria-busy");
     const all = [...ALL_PRODUCTS].sort((a, b) => isCustom(b) - isCustom(a));
     const q = (qEl?.value || "").trim();
     let list = all, customHref = null, miss = "";
@@ -108,10 +109,12 @@
 
   if (qEl) {
     const fromUrl = new URLSearchParams(location.search).get("q"); if (fromUrl) qEl.value = fromUrl.slice(0, 100);
-    qEl.addEventListener("input", draw);
+    qEl.addEventListener("input", () => { if (!grid.hasAttribute("aria-busy")) draw(); }); // typed while loading: applied when the list arrives
   }
-  draw();
-  document.addEventListener("catalog:ready", draw);
+  // Grey placeholder cards until the live list arrives (2026-12-24), then the real racquets in one go.
+  grid.setAttribute("aria-busy", "true");
+  grid.innerHTML = `<div class="store-card is-loading" aria-hidden="true"><div class="store-tile"></div><div class="store-line"></div><div class="store-line store-line-btn"></div></div>`.repeat(8);
+  whenCatalog(draw);
   grid.addEventListener("click", e => {
     const b = e.target.closest("[data-add]"); if (!b) return;
     open(b.dataset.add);

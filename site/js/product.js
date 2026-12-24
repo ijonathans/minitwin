@@ -76,7 +76,7 @@
 
   function draw() {
     const p = product();
-    $("pp-layout").hidden = !p; $("pp-missing").hidden = !!p;
+    $("pp-layout").hidden = !p; $("pp-missing").hidden = !!p; $("pp-layout").classList.remove("is-loading");
     if (!p) { document.title = "Racquet not found · MINI TWIN"; $("pp-crumb").textContent = "Not found"; return; }
     document.title = `${p.name} · MINI TWIN`;
     $("pp-crumb").textContent = p.name;
@@ -103,8 +103,9 @@
   }
   document.addEventListener("DOMContentLoaded", () => {
     picker = createOptionsPicker($("pp-fields"), { onChange: () => price() });
-    draw();
-    document.addEventListener("catalog:ready", draw);
+    // Wait for the live list so an old photo never flashes first (2026-12-24). The Custom page's photos are the site's own files, so it can draw at once.
+    if (!slug || slug === "custom-mini-racquet") draw();
+    whenCatalog(draw);
     document.querySelector(".pp-card .order-qty").addEventListener("click", e => {
       const b = e.target.closest("[data-pq]"); if (!b) return;
       qty = Math.min(20, Math.max(1, qty + Number(b.dataset.pq))); price();

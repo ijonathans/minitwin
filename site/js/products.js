@@ -1,15 +1,23 @@
 // Catalog. Live data comes from Supabase (edit it in /admin/products.html).
-// The values below are only a fallback if the database can't be reached.
+// The values below are only a backup if the database can't be reached: a copy of the live list from 2026-12-24.
+// Pages wait for the live list before drawing racquets (whenCatalog below), so shoppers normally never see this copy.
 // Prices in USD. Requires supabase-client.js loaded first.
 const SHIPPING = { flat: 6.99, freeOver: 50 };
 
 const VARIANTS = {
-  strings: ["Natural", "White", "Yellow", "Red", "Black"],
-  grip: ["White", "Black", "Blue", "Pink", "Yellow"],
-  gripBrand: ["Wilson Pro Overgrip", "Yonex Super Grap", "Babolat VS Original", "Tourna Grip"],
-  finish: { "Standard": 0, "Gloss coat": 3, "Gift box": 6 },
-  gripByBrand: {}, // { "<grip brand>": ["<color>", ...] } colors that only one brand has; VARIANTS.grip = colors for every brand
-  hex: { strings: {}, grip: {} }, // swatch colors: strings[label], grip["<brand>|<label>"] ("" brand = every brand); "#rrggbb", "#a,#b" or "clear"
+  strings: ["Black", "White", "Transparent", "Yellow", "Pink", "Red", "Orange", "Blue", "Neon Green", "Neon Yellow", "Silver"],
+  grip: [],
+  gripBrand: ["Wilson Pro Overgrip", "Yonex Super Grap", "Tourna Grip Original"],
+  finish: { "Standard": 0 },
+  gripByBrand: { // { "<grip brand>": ["<color>", ...] } colors that only one brand has; VARIANTS.grip = colors for every brand
+    "Wilson Pro Overgrip": ["Blue", "Teal", "Yellow", "Pink", "Black", "White", "Neon Green"],
+    "Yonex Super Grap": ["Blue", "Teal", "Yellow", "Black", "White", "Neon Green"],
+    "Tourna Grip Original": ["Tourna Blue"],
+  },
+  hex: { // swatch colors: strings[label], grip["<brand>|<label>"] ("" brand = every brand); "#rrggbb", "#a,#b" or "clear"
+    strings: { "Black": "#1c1c1c", "White": "#f6f5ef", "Transparent": "clear", "Yellow": "#f3d523", "Pink": "#f07cae", "Red": "#d3262c", "Orange": "#f47b20", "Blue": "#1f5fbf", "Neon Green": "#5cf02a", "Neon Yellow": "#e2ff1f", "Silver": "#ababab" },
+    grip: { "|Blue": "#1f5fbf", "|Teal": "#14a3a3", "|Yellow": "#f3df45", "|Pink": "#f39cc3", "|Black": "#1c1c1c", "|White": "#f6f5ef", "|Neon Green": "#5cf02a", "|Tourna Blue": "#7fb3e3" },
+  },
 };
 // Swatch color for a string or grip color (null = none set).
 const swatchHex = (kind, label, brand) => kind === "grip"
@@ -27,24 +35,33 @@ const slugify = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[\
   .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 // ALL_PRODUCTS = every visible product in Admin → Products order (the Racquets page); PRODUCTS = the ones that can be bought.
 
-// PRODUCTS = what can be bought (the Custom Twin). SHOWCASE = example twins shown as photos only
-// (products with "For sale" unticked in Admin → Products). "brand" holds the play style: Spin, Control, Power or Custom.
+// PRODUCTS = what can be bought. SHOWCASE = racquets shown as photos only ("For sale" unticked in Admin → Products).
+// "brand" holds the play style: Spin, Control, Power or Custom. Same racquets, order and photos as the live list (2026-12-24).
+const PHOTO_BASE = "https://txlqioqdekesxbgqdosp.supabase.co/storage/v1/object/public/product-images/";
 const SHOWCASE = [];
 const PRODUCTS = [
-  { id: "babolat-pure-aero",   brand: "Spin",    name: "Red Spin 2026",                 price: 25, img: "img/p1.jpg", featured: true },
-  { id: "babolat-pure-drive",  brand: "Power",   name: "Purple Power 2026",             price: 25, img: "img/p4.jpg" },
-  { id: "wilson-blade",        brand: "Control", name: "Green Control 2026",            price: 25, img: "img/2026-12-07-p2-web.jpg" },
-  { id: "wilson-pro-staff",    brand: "Power",   name: "Blue Square-Head Power 2025",   price: 25, img: "img/p5.jpg", featured: true },
-  { id: "wilson-defyer",       brand: "Control", name: "Black & White Control 2026",    price: 25, img: "img/p3.jpg" },
-  { id: "head-speed",          brand: "Spin",    name: "Crimson Square-Head Spin 2026", price: 25, img: "img/p6.jpg", featured: true },
-  { id: "head-radical",        brand: "Power",   name: "Espresso Square-Head Power 2026", price: 25, img: "img/p7.jpg" },
-  { id: "yonex-ezone",         brand: "Power",   name: "Mint Power 2024",               price: 25, img: "img/2026-12-07-twins-1-web.jpg" },
-  { id: "custom-twin",         brand: "Custom",  name: "Custom Mini Racquet", price: 25, img: "img/p8.jpg", featured: true,
-    requiresPhoto: false, note: "Tell us which racquet you want. Add a reference photo at checkout if you like." },
-];
-// Fallback: everything except the Custom Twin is an example photo.
-SHOWCASE.push(...PRODUCTS.filter(p => p.id !== "custom-twin"));
-PRODUCTS.splice(0, PRODUCTS.length, ...PRODUCTS.filter(p => p.id === "custom-twin"));
+  { id: "custom-twin", brand: "Custom", name: "Custom Mini Racquet", price: 25, featured: true, requiresPhoto: false, photos: ["1796753161023-0.jpg", "img/p8.jpg", "1796753168200-0.jpg"],
+    note: "Tell us which racquet you want. Add a reference photo at checkout if you like.", keywords: "" },
+  { id: "spin-silver-spin-2026", brand: "Spin", name: "Silver Spin 2026", price: 25, featured: true, requiresPhoto: false, photos: ["1796753859982-0.jpg"],
+    note: undefined, keywords: "Babolat Pure Aero 2026, Pure Aero 2026, Aero, Pure Aero" },
+  { id: "babolat-pure-aero", brand: "Spin", name: "Red Spin 2026", price: 25, featured: true, requiresPhoto: false, photos: ["1796753127362-0.jpg", "1795492908294-0.jpg"],
+    note: "Red frame, built for spin. Pick your string color and overgrip.", keywords: "Defyer, Wilson Defyer" },
+  { id: "babolat-pure-drive", brand: "Power", name: "Purple Power 2026", price: 25, featured: false, requiresPhoto: false, photos: ["1796753146847-0.jpg", "1795492954470-0.jpg"],
+    note: "Purple frame, built for power. Pick your string color and overgrip.", keywords: "Head Boom, Boom Purple, Purple, Head, Head Boom MP, Boom" },
+  { id: "wilson-blade", brand: "Control", name: "Green Control 2026", price: 25, featured: false, requiresPhoto: false, photos: ["1796753749743-0.jpg"],
+    note: "Green frame, built for control. Pick your string color and overgrip.", keywords: "Blade, Wilson Blade 2026, Blade 2026, Blade v10, v10, Wilson, Wilson Blade v10" },
+  { id: "wilson-pro-staff", brand: "Power", name: "Blue Square-Head Power 2025", price: 25, featured: true, requiresPhoto: false, photos: ["1796753815036-0.jpg", "1795493352050-0.jpg"],
+    note: "Blue frame with a squared head, built for power. Pick your string color and overgrip.", keywords: "Yonex Ezone 100, Ezone, Yonex, Ezone 8th Gen, 8th Gen" },
+  { id: "wilson-defyer", brand: "Control", name: "Black & White Control 2026", price: 25, featured: false, requiresPhoto: false, photos: ["1796753785072-0.jpg", "1795493393472-0.jpg"],
+    note: "Black and white frame, built for control. Pick your string color and overgrip.", keywords: "Head Speed 2026, Speed 2026, Head, Speed" },
+  { id: "head-speed", brand: "Spin", name: "Crimson Square-Head Spin 2026", price: 25, featured: true, requiresPhoto: false, photos: ["1796753826065-0.jpg", "1795493428281-0.jpg"],
+    note: "Crimson frame with a squared head, built for spin. Pick your string color and overgrip.", keywords: "Yonex Vcore 2026, Vcore, Yonex, Vcore 8th gen, 8th gen" },
+  { id: "yonex-ezone", brand: "Power", name: "Mint Power 2024", price: 25, featured: false, requiresPhoto: false, photos: ["1796753766200-0.jpg", "1795493494664-0.jpg"],
+    note: "Mint frame, built for power. Pick your string color and overgrip.", keywords: "Head Boom MP, Boom, Head, Head Boom Mint, Mint" },
+].map(({ photos, ...p }) => {
+  const images = photos.map(f => f.startsWith("img/") ? f : `${PHOTO_BASE}${p.id}/${f}`);
+  return { ...p, img: images[0], images, forSale: true };
+});
 const ALL_PRODUCTS = [...PRODUCTS, ...SHOWCASE];
 
 // Filter chips in a fixed order: All, Spin, Control, Power, then anything else, Custom last.
@@ -53,7 +70,16 @@ const typeRank = t => t === "Custom" ? 999 : (TYPE_ORDER.indexOf(t) + 1 || 500);
 const typeList = () => ["All", ...[...new Set(PRODUCTS.map(p => p.brand))].sort((a, b) => typeRank(a) - typeRank(b))];
 const BRANDS = typeList();
 
-// Load the live catalog, replace the fallback in place, then announce "catalog:ready".
+// Pages draw racquets through whenCatalog(draw): it waits for the live list so old photos never flash first (2026-12-24).
+// It draws again on every "catalog:ready". If the database hasn't answered after 4 seconds, it draws the backup list above.
+let catalogDone = false;
+const whenCatalog = draw => {
+  document.addEventListener("catalog:ready", draw);
+  if (catalogDone) draw();
+  else setTimeout(() => { if (!catalogDone) draw(); }, 4000);
+};
+
+// Load the live catalog, replace the backup in place, then announce "catalog:ready".
 const CATALOG = (async () => {
   if (!sb) return false;
   try {
@@ -91,7 +117,7 @@ const CATALOG = (async () => {
     console.warn("Using fallback catalog:", e);
     return false;
   } finally {
-    const fire = () => document.dispatchEvent(new Event("catalog:ready"));
+    const fire = () => { catalogDone = true; document.dispatchEvent(new Event("catalog:ready")); };
     document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", fire) : fire();
   }
 })();

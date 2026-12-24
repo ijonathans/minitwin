@@ -843,3 +843,12 @@ body.lb-open { overflow: hidden; }
 .team-steps { margin: 0 0 1.75rem 1.2rem; display: grid; gap: .6rem; }
 .team-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
 @media (max-width: 599px) { .team-actions .btn { flex: 1 1 100%; text-align: center; } .team-prices th, .team-prices td { padding-right: .4rem; } .team-prices tbody th { font-size: 1rem; } }
+
+/* ---------- Placeholders while the live racquets load (2026-12-24) ---------- */
+.store-card.is-loading .store-tile { aspect-ratio: 4 / 5; }
+.store-line { height: 1.5rem; border-radius: 6px; background: var(--chalk-2); }
+.store-line-btn { height: 44px; border-radius: 999px; }
+.store-card.is-loading > *, .order-layout.is-loading .order-main { animation: soft-pulse 1.4s ease-in-out infinite alternate; }
+.order-layout.is-loading .order-card { visibility: hidden; }
+@keyframes soft-pulse { from { opacity: 1; } to { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .store-card.is-loading > *, .order-layout.is-loading .order-main { animation: none; } }

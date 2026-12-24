@@ -92,7 +92,7 @@ export function orderConfirmation(order: any, items: any[], site: string) {
     ${h2("Your order")}${itemsTable(items, { prices: true, order })}
     ${h2("Shipping to")}${p(addressLines(order).map(esc).join("<br>"))}
     ${box(`<div style="font-weight:bold;color:${C.green};margin-bottom:4px">What happens next</div>
-      <div style="font-size:14px;color:${C.ink}">1. We build and hand-finish your mini racquet.<br>2. You get an email with tracking (and a photo) when it ships.<br>3. Clip it on your bag and tag <a href="${INSTAGRAM}" style="color:${C.green};font-weight:bold">@minitwin.store</a>.</div>`)}`;
+      <div style="font-size:14px;color:${C.ink}">1. We build and hand-finish your mini racquet.<br>2. You get an email with tracking when it ships.<br>3. Clip it on your bag and tag <a href="${INSTAGRAM}" style="color:${C.green};font-weight:bold">@minitwin.store</a>.</div>`)}`;
   const text = `${first ? `Thanks, ${first}!` : "Thanks for your order!"}
 
 Order ${n} is confirmed and paid. We'll email you tracking as soon as your twin ships.
@@ -107,7 +107,7 @@ ${addressLines(order).join("\n")}
 
 Questions? Just reply to this email.
 MINI TWIN | ${host(site)} | @minitwin.store`;
-  return { subject: `Your MINI TWIN order ${n} is confirmed`, html: layout({ site, preheader: `Order ${n} is confirmed. We'll email tracking when your twin ships.`, body }), text };
+  return { subject: "Your MINI TWIN order is confirmed", html: layout({ site, preheader: `Order ${n} is confirmed. We'll email tracking when your twin ships.`, body }), text };
 }
 
 export function shipped(order: any, items: any[], site: string, o: { carrierName?: string; trackUrl?: string | null; photoCids?: string[] }) {
@@ -138,7 +138,7 @@ ${addressLines(order).join("\n")}
 When it lands, clip it on and tag @minitwin.store.
 Questions? Just reply to this email.
 MINI TWIN | ${host(site)}`;
-  return { subject: `Your MINI TWIN order ${n} has shipped`, html: layout({ site, preheader: `Tracking ${order.tracking_number}${o.carrierName ? ` (${o.carrierName})` : ""}. Your twin is on its way.`, body }), text };
+  return { subject: "Your MINI TWIN order has shipped", html: layout({ site, preheader: `Tracking ${order.tracking_number}${o.carrierName ? ` (${o.carrierName})` : ""}. Your twin is on its way.`, body }), text };
 }
 
 export function paymentReminder(order: any, items: any[], site: string, payUrl: string) {
