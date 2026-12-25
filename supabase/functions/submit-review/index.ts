@@ -4,7 +4,7 @@
 //        -> saves a hidden review (active = false) linked to the order, emails ADMIN_EMAIL,
 //           returns { ok, upload?: { path, token } } (signed upload slot in community-images)
 //   POST { action: "photo", token }    -> after the upload, attaches the photo to the review.
-// One review per order. Only Shipped orders can be reviewed. The admin approves it in Admin → Reviews (tick Visible).
+// One review per order. Only Shipped or Complete orders can be reviewed. The admin approves it in Admin → Reviews (tick Visible).
 import { admin, cors, env, json, orderLabel, siteOrigins } from "../_shared/util.ts";
 import { adminNewReview } from "../_shared/email.ts";
 
@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
     .select("id, order_number, status, customer_name, email, order_items(product_name, qty)")
     .eq("resume_token", token).maybeSingle();
   if (!order) return json({ error: "This review link isn't valid." }, 404, h);
-  if (order.status !== "shipped") return json({ error: "This order can't be reviewed yet." }, 400, h);
+  if (order.status !== "shipped" && order.status !== "complete") return json({ error: "This order can't be reviewed yet." }, 400, h);
   const { data: existing } = await db.from("community_posts").select("id, image_url, created_at").eq("order_id", order.id).maybeSingle();
 
   if (body.action === "get") {

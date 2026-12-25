@@ -4,8 +4,8 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const usd = c => `$${((c || 0) / 100).toFixed(2)}`;
 const fmtDate = d => d ? new Date(d).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "";
-const STATUSES = ["pending_payment", "paid", "printing", "shipped", "cancelled", "refunded"];
-const STATUS_LABEL = { pending_payment: "Pending payment", paid: "Paid", printing: "Printing", shipped: "Shipped", cancelled: "Cancelled", refunded: "Refunded" };
+const STATUSES = ["pending_payment", "paid", "printing", "shipped", "complete", "cancelled", "refunded"]; // complete = delivered (2026-12-25)
+const STATUS_LABEL = { pending_payment: "Pending payment", paid: "Paid", printing: "Printing", shipped: "Shipped", complete: "Complete", cancelled: "Cancelled", refunded: "Refunded" };
 
 function toast(msg) {
   let t = $(".toast");

@@ -6,7 +6,7 @@ import { admin, cors, json, orderLabel, siteOrigins, stripe } from "../_shared/u
 
 const SHIP_COUNTRIES = (Deno.env.get("SHIP_COUNTRIES") ?? "US").split(",").map((s) => s.trim().toUpperCase());
 const show = (v: string | null) => v && v.startsWith("Other: ") ? `${v.slice(7)} (custom)` : v ?? "";
-const PAID = new Set(["paid", "printing", "shipped"]);
+const PAID = new Set(["paid", "printing", "shipped", "complete"]);
 
 Deno.serve(async (req) => {
   const h = cors(req);

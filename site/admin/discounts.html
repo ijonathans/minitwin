@@ -20,7 +20,7 @@
 <main><div class="container">
   <h1>Discounts</h1>
   <p class="muted" style="margin:-.5rem 0 1rem">Influencer codes (like MAYA10) are set up on the <a href="influencers.html">Influencers</a> page.</p>
-  <p class="muted" style="margin-bottom:1rem">Promo codes work for anyone, any number of times, between their start and end time. They take a % off the twins (not shipping), can require a minimum number of twins, and don't combine with other codes. Uses and revenue count paid, printing and shipped orders.</p>
+  <p class="muted" style="margin-bottom:1rem">Promo codes work for anyone, any number of times, between their start and end time. They take a % off the twins (not shipping), can require a minimum number of twins, and don't combine with other codes. Uses and revenue count paid, printing, shipped and complete orders.</p>
 
   <h2 style="margin-top:0" id="form-title">Create a promo code</h2>
   <form class="form card-box" id="promo-form" novalidate>
@@ -80,7 +80,7 @@
 <script src="../js/supabase-client.js"></script>
 <script src="admin.js"></script>
 <script>
-const PAID = ["paid", "printing", "shipped"];
+const PAID = ["paid", "printing", "shipped", "complete"];
 let promos = [], usage = {}, editing = null;
 const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const pad = n => String(n).padStart(2, "0");

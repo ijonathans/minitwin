@@ -19,7 +19,7 @@
 
 <main><div class="container">
   <h1>Stores</h1>
-  <p class="muted" style="margin-bottom:1rem">Influencer links live on the <a href="influencers.html">Influencers</a> page. Add a partner shop to get its own QR code. Anyone who scans it is linked to that shop for 30 days, so their online orders show up here and in <a href="index.html">Orders</a>. Counts include paid, printing and shipped orders.</p>
+  <p class="muted" style="margin-bottom:1rem">Influencer links live on the <a href="influencers.html">Influencers</a> page. Add a partner shop to get its own QR code. Anyone who scans it is linked to that shop for 30 days, so their online orders show up here and in <a href="index.html">Orders</a>. Counts include paid, printing, shipped and complete orders.</p>
 
   <div class="stats">
     <div class="stat"><b id="t-stores">–</b><span>Active shops</span></div>
@@ -54,7 +54,7 @@
 <script src="../js/supabase-client.js"></script>
 <script src="admin.js"></script>
 <script>
-const PAID = ["paid", "printing", "shipped"];
+const PAID = ["paid", "printing", "shipped", "complete"];
 let stores = [], stats = {}, editing = null;
 const slugify = s => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
 

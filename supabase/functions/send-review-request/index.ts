@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON" }, 400, h); }
   const { data: order } = await db.from("orders").select("*").eq("id", body?.order_id ?? "").maybeSingle();
   if (!order) return json({ error: "Order not found." }, 404, h);
-  if (order.status !== "shipped") return json({ error: "Review requests are for Shipped orders." }, 400, h);
+  if (order.status !== "shipped" && order.status !== "complete") return json({ error: "Review requests are for Shipped or Complete orders." }, 400, h);
   if (!order.email) return json({ error: "This order has no customer email." }, 400, h);
   const { data: done } = await db.from("community_posts").select("id").eq("order_id", order.id).maybeSingle();
   if (done) return json({ error: "This customer already left a review." }, 400, h);

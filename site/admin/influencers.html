@@ -59,7 +59,7 @@
 <script src="../js/supabase-client.js"></script>
 <script src="admin.js"></script>
 <script>
-const PAID = ["paid", "printing", "shipped"];
+const PAID = ["paid", "printing", "shipped", "complete"];
 const POST_LABEL = { waiting: "Waiting for post", posted: "Posted", no_post: "No post" };
 let people = [], codes = {}, stats = {}, gifts = {}, editing = null;
 const slugify = s => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/^@/, "").replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "influencer";

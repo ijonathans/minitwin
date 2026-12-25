@@ -71,7 +71,7 @@ const handleOf = i => !i ? "" : i.handle ? `@${i.handle.replace(/^@/, "")}` : i.
 const POST_LABEL = { waiting: "Waiting for post", posted: "Posted", no_post: "No post" };
 let filter = "active", orders = [], storeFilter = new URLSearchParams(location.search).get("store") || "";
 const codeFilter = (new URLSearchParams(location.search).get("code") || "").toUpperCase(); // from Discounts → "Orders"
-const PAID = ["paid", "printing", "shipped"];
+const PAID = ["paid", "printing", "shipped", "complete"];
 const ORDER_SELECT = "*, order_items(*), store:stores(id, name, slug, kind), thanks:discount_codes!discount_codes_order_id_fkey(code, percent, expires_at, used_at, used_order_id)";
 const one = v => Array.isArray(v) ? v[0] : v;
 const codeState = c => !c ? null : c.used_at ? "used" : c.expires_at && new Date(c.expires_at) < new Date() ? "expired" : "unused";
@@ -96,7 +96,7 @@ async function stats() {
   const [todo, printing, recent] = await Promise.all([
     sb.from("orders").select("id", { count: "exact", head: true }).eq("status", "paid"),
     sb.from("orders").select("id", { count: "exact", head: true }).eq("status", "printing"),
-    sb.from("orders").select("total_cents").in("status", ["paid", "printing", "shipped"]).gte("paid_at", since),
+    sb.from("orders").select("total_cents").in("status", PAID).gte("paid_at", since),
   ]);
   $("#s-todo").textContent = todo.count ?? 0;
   $("#s-printing").textContent = printing.count ?? 0;
@@ -146,7 +146,8 @@ async function openOrder(id) {
     tk?.used_order_id ? sb.from("orders").select("id, order_number").eq("id", tk.used_order_id).maybeSingle() : { data: null },
     o.discount_code ? sb.from("discount_codes").select("order_id, kind").eq("code", o.discount_code).maybeSingle() : { data: null },
   ]);
-  const review = o.status === "shipped" ? (await sb.from("community_posts").select("id, rating, active").eq("order_id", o.id).maybeSingle()).data : null;
+  const sent = o.status === "shipped" || o.status === "complete"; // complete = delivered (2026-12-25)
+  const review = sent ? (await sb.from("community_posts").select("id, rating, active").eq("order_id", o.id).maybeSingle()).data : null;
   const fromOrder = codeFrom.data?.order_id ? (await sb.from("orders").select("id, order_number").eq("id", codeFrom.data.order_id).maybeSingle()).data : null;
   const orderLink = x => x ? `<a href="#${x.id}" data-open="${x.id}">MT-${x.order_number}</a>` : "another order";
   const until = tk?.expires_at ? new Date(tk.expires_at).toLocaleDateString() : null;
@@ -165,7 +166,8 @@ async function openOrder(id) {
   $("#p-title").textContent = `MT-${o.order_number}`;
   $("#p-body").innerHTML = `
     <div><span class="badge ${o.status}">${STATUS_LABEL[o.status]}</span>
-      <span class="muted" style="font-size:.85rem;margin-left:.5rem">Placed ${fmtDate(o.created_at)}${o.paid_at ? ` · Paid ${fmtDate(o.paid_at)}` : ""}${o.shipped_at ? ` · Shipped ${fmtDate(o.shipped_at)}` : ""}</span></div>
+      <span class="muted" style="font-size:.85rem;margin-left:.5rem">Placed ${fmtDate(o.created_at)}${o.paid_at ? ` · Paid ${fmtDate(o.paid_at)}` : ""}${o.shipped_at ? ` · Shipped ${fmtDate(o.shipped_at)}` : ""}${o.completed_at ? ` · Complete ${fmtDate(o.completed_at)}` : ""}</span>
+      ${o.status === "shipped" ? `<div style="margin-top:.6rem"><button type="button" class="btn btn-sm btn-green" id="mark-complete">Delivered: mark as complete</button></div>` : ""}</div>
     <div><h3>Items</h3>${o.order_items.map(i => `
       <div class="item-row"><div><strong>${esc(i.product_name)}</strong> × ${i.qty}
         <div class="meta">Strings: ${esc(showOpt(i.strings))} · Grip: ${i.grip_brand ? `${esc(showOpt(i.grip_brand))}, ` : ""}${esc(showOpt(i.grip))}${i.finish && i.finish !== "Standard" ? ` · ${esc(i.finish)}` : ""}</div>
@@ -184,7 +186,7 @@ async function openOrder(id) {
       : o.is_manual ? `Sold through <strong>${esc(o.store.name)}</strong> · <a href="stores.html">Stores</a>` : `Ordered through <strong>${esc(o.store.name)}</strong>'s QR code · <a href="stores.html">Stores</a>`}</p></div>` : ""}
     ${o.affiliate_id ? `<div><h3>Influencer code</h3><p>Used <strong>${esc(influencers[o.affiliate_id]?.name || "an influencer")}</strong>'s code <strong>${esc(o.discount_code || "")}</strong>${o.commission_cents != null ? ` · commission ${usd(o.commission_cents)}${PAID.includes(o.status) ? "" : " (only owed once paid)"}` : ""} · <a href="influencers.html">Influencers</a></p></div>` : ""}
     ${o.is_gift ? giftHTML(o) : ""}
-    ${o.status === "shipped" && o.channel !== "etsy" ? reviewHTML(o, review) : ""}
+    ${sent && o.channel !== "etsy" ? reviewHTML(o, review) : ""}
     ${codeHTML}
     <div><h3>Customer</h3><p>${esc(o.customer_name || "—")}<br>${o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ""}${o.phone ? `<br>${esc(o.phone)}` : ""}</p></div>
     ${o.status === "pending_payment" && o.is_manual ? `<div><h3>Mark as paid</h3><form class="code-card" id="mark-paid" novalidate>
@@ -211,7 +213,7 @@ async function openOrder(id) {
       </div></div>
     <form class="form card-box" id="edit">
       <label>Status<select name="status">${STATUSES.map(s => `<option value="${s}" ${s === o.status ? "selected" : ""}>${STATUS_LABEL[s]}</option>`).join("")}</select></label>
-      <div class="ship-fields" id="ship-fields" ${o.status === "shipped" ? "" : "hidden"}>
+      <div class="ship-fields" id="ship-fields" ${sent ? "" : "hidden"}>
         <div class="ship-row">
           <label>Carrier<select name="carrier"><option value="">Auto-detect</option>${["usps", "ups", "fedex", "other"].map(c => `<option value="${c}" ${o.carrier === c ? "selected" : ""}>${CARRIER_NAMES[c]}</option>`).join("")}</select></label>
           <label class="ship-num">Tracking number<input name="tracking_number" value="${esc(o.tracking_number || "")}" autocomplete="off" spellcheck="false" placeholder="Paste from the shipping label"></label>
@@ -223,7 +225,7 @@ async function openOrder(id) {
           <div class="ship-thumbs" id="ship-thumbs"></div>
           <label class="btn btn-sm btn-ghost ship-add" id="ship-add">Add photos<input type="file" id="ship-files" accept="image/jpeg,image/png,image/webp" multiple hidden></label>
         </div>
-        <label class="check"><input type="checkbox" name="notify" ${o.shipped_email_at || o.channel === "etsy" || (o.is_manual && !o.shipping_address) ? "" : "checked"}> ${o.shipped_email_at
+        <label class="check" id="notify-row"><input type="checkbox" name="notify" ${o.shipped_email_at || o.channel === "etsy" || (o.is_manual && !o.shipping_address) ? "" : "checked"}> ${o.shipped_email_at
           ? `Send the shipping email again <span class="muted">(sent ${fmtDate(o.shipped_email_at)})</span>`
           : `Email ${o.email ? esc(o.email) : "the customer"} their tracking number and photos when I save${o.channel === "etsy" ? ` <span class="muted">(usually not needed: Etsy emails the buyer when you mark it shipped on Etsy)</span>` : ""}`}</label>
       </div>
@@ -233,6 +235,14 @@ async function openOrder(id) {
     </form>`;
 
   $("#copy-code")?.addEventListener("click", () => copyText(tk.code, "Code copied"));
+  // One click once the package is delivered. No email goes out; pick another status below to undo it.
+  $("#mark-complete")?.addEventListener("click", async e => {
+    const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Saving…";
+    const { error } = await sb.from("orders").update({ status: "complete", completed_at: new Date().toISOString() }).eq("id", o.id).eq("status", "shipped");
+    if (error) { btn.disabled = false; btn.textContent = "Delivered: mark as complete"; return toast(error.message); }
+    toast(`MT-${o.order_number} is complete`);
+    closePanel(); load();
+  });
   $("#copy-etsy")?.addEventListener("click", () => copyText(o.external_order_id, "Etsy order # copied"));
   // Manual order that wasn't paid yet: record the payment (counts in revenue from the payment date).
   $("#mark-paid")?.addEventListener("submit", async e => {
@@ -417,7 +427,8 @@ async function openOrder(id) {
   const carrierNow = () => fld("carrier").value || detectCarrier(fld("tracking_number").value);
   const syncShip = () => {
     const shipped = fld("status").value === "shipped", num = fld("tracking_number").value.trim();
-    $("#ship-fields").hidden = !shipped;
+    $("#ship-fields").hidden = !shipped && fld("status").value !== "complete";
+    $("#notify-row").hidden = !shipped; // the shipping email is only for Shipped
     const det = detectCarrier(num);
     $("#carrier-hint").textContent = !num ? "" : fld("carrier").value ? "" : det ? `Looks like ${CARRIER_NAMES[det]}.` : "Couldn't tell the carrier from this number. Pick one above.";
     $("#save-order").textContent = shipped && fld("notify").checked && num ? "Save & email customer" : "Save changes";
@@ -438,7 +449,9 @@ async function openOrder(id) {
     if (shipped && !num && !confirm("Mark as Shipped without a tracking number? No shipping email will be sent.")) return;
     if (notify && !o.email) { toast("This order has no customer email, so no shipping email can be sent."); }
     const patch = { status: f.status, tracking_number: num || null, carrier: num ? (f.carrier || detectCarrier(num) || "other") : null, admin_notes: f.admin_notes || null };
-    if (shipped && !o.shipped_at) patch.shipped_at = new Date().toISOString();
+    if ((shipped || f.status === "complete") && !o.shipped_at) patch.shipped_at = new Date().toISOString();
+    if (f.status !== "complete") patch.completed_at = null;
+    else if (!o.completed_at) patch.completed_at = new Date().toISOString();
     if (PAID.includes(f.status) && !o.paid_at) patch.paid_at = new Date().toISOString(); // so it counts in revenue
     const btn = $("#save-order"); btn.disabled = true; btn.textContent = "Saving…";
     // Upload any new shipping photos first, then save their paths on the order.
