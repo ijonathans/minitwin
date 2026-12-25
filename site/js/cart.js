@@ -128,12 +128,14 @@ const money = n => `$${n.toFixed(2)}`;
 
 // ---- Anonymous visitor analytics (read in Admin → Analytics) ----
 // Stores a random visitor id, the page, where the visit came from and what's in the cart. No names, emails or IPs.
-// Skipped for automated browsers and for any browser that has signed in to the admin (admin.js sets the flag).
+// Skipped for automated browsers, known bots (2026-12-25) and any browser that has signed in to the admin (admin.js sets the flag).
+// Bots name themselves, e.g. "meta-webindexer", "Googlebot". "Cubot" is a phone brand, so it still counts.
+const isBot = ua => /bot\b|bot\/|crawl|spider|slurp|webindexer|externalhit|externalagent|externalfetcher|bingpreview|lighthouse|headless/i.test(String(ua || "").replace(/cubot/gi, ""));
 const Track = (() => {
   const VID_KEY = "minitwin-vid", OFF_KEY = "minitwin-notrack", SRC_KEY = "minitwin-src";
   let vid = null, off = true, src = "direct";
   try {
-    off = !!localStorage.getItem(OFF_KEY) || !!navigator.webdriver;
+    off = !!localStorage.getItem(OFF_KEY) || !!navigator.webdriver || isBot(navigator.userAgent);
     vid = localStorage.getItem(VID_KEY);
     if (!vid) { vid = (crypto.randomUUID ? crypto.randomUUID() : uid() + uid()); localStorage.setItem(VID_KEY, vid); }
     // Where this visit came from, decided on its first page and kept for the tab.

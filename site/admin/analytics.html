@@ -52,7 +52,7 @@
     <span class="muted" id="updated" style="font-size:.85rem"></span>
     <button class="btn btn-sm btn-ghost" id="refresh">Refresh</button>
   </div>
-  <p class="muted" style="margin:-.25rem 0 1.25rem;font-size:.9rem">Counts real browsers on the public site (bots and your own signed-in browser are left out). A "visitor" is one browser, so the same person on phone and laptop counts twice. Tracking started when this page was added; earlier visits aren't here.</p>
+  <p class="muted" style="margin:-.25rem 0 1.25rem;font-size:.9rem">Counts real browsers on the public site (known bots and your own signed-in browser are left out). A "visitor" is one browser, so the same person on phone and laptop counts twice. Tracking started when this page was added; earlier visits aren't here.</p>
 
   <div class="stats">
     <div class="stat"><b id="k-visitors">–</b><span>Visitors</span><small id="k-views"></small></div>
@@ -67,8 +67,15 @@
     <section class="card-box"><h2 id="chart-title">Visitors per day</h2><div class="bars" id="bars"></div><div class="bars-x" id="bars-x"></div></section>
   </div>
 
+  <h2>Recent orders</h2>
+  <p class="muted" style="margin:-.4rem 0 .75rem;font-size:.9rem">Every order paid in this period, newest first: website, Etsy and manual sales. Gifts are listed but not counted in the numbers above. Click an order number to open it.</p>
+  <div class="tbl-wrap" style="margin-bottom:1.5rem"><table class="tbl">
+    <thead><tr><th>Order</th><th>Paid</th><th>Items</th><th>Total</th><th>Sold on</th><th>Status</th></tr></thead>
+    <tbody id="recent-orders"><tr class="empty-row"><td colspan="6">Loading…</td></tr></tbody>
+  </table></div>
+
   <h2>Carts</h2>
-  <p class="muted" style="margin:-.4rem 0 .75rem;font-size:.9rem">Each visitor's most recent cart in this period, newest first. "Ordered" means they reached the thank-you page.</p>
+  <p class="muted" style="margin:-.4rem 0 .75rem;font-size:.9rem">Each visitor's most recent cart in this period, newest first. "Ordered" means they reached the thank-you page; those carts show what was bought and are under "All with a cart".</p>
   <div class="toolbar"><div class="filters" id="cart-filter" style="margin:0">
     <button class="chip" data-c="open" aria-pressed="true">Has items</button>
     <button class="chip" data-c="all" aria-pressed="false">All with a cart</button>
@@ -133,7 +140,7 @@ async function load() {
   try {
     const [events, orders, products] = await Promise.all([
       fetchAll(since),
-      sb.from("orders").select("status, total_cents, paid_at").gte("paid_at", since).in("status", PAID),
+      sb.from("orders").select("id, order_number, status, total_cents, paid_at, is_gift, is_manual, channel, payment_method, order_items(product_name, qty)").gte("paid_at", since).in("status", PAID).order("paid_at", { ascending: false }),
       sb.from("products").select("id, name"),
     ]);
     if (orders.error) throw orders.error;
@@ -144,6 +151,7 @@ async function load() {
   } catch (e) {
     toast(e.message || "Could not load analytics");
     $("#carts").innerHTML = `<tr class="empty-row"><td colspan="9">${esc(e.message || "Could not load analytics")}</td></tr>`;
+    $("#recent-orders").innerHTML = `<tr class="empty-row"><td colspan="6">${esc(e.message || "Could not load orders")}</td></tr>`;
   }
   $("#refresh").disabled = false;
 }
@@ -156,7 +164,9 @@ function draw() {
   const checkout = new Set(views.filter(e => isCheckout(e.page) && e.cart_count > 0).map(e => e.visitor_id));
   const paid = new Set(ev.filter(e => e.event === "pay_click").map(e => e.visitor_id));
   const ordered = new Set(views.filter(e => isSuccess(e.page)).map(e => e.visitor_id));
-  const nOrders = data.orders.length, revenue = data.orders.reduce((s, o) => s + (o.total_cents || 0), 0);
+  // Gifts are free orders for influencers: listed under Recent orders, never counted as sales (2026-12-25).
+  const sales = data.orders.filter(o => !o.is_gift), nGifts = data.orders.length - sales.length;
+  const nOrders = sales.length, revenue = sales.reduce((s, o) => s + (o.total_cents || 0), 0);
 
   // summary cards
   $("#k-visitors").textContent = visitors.size;
@@ -169,6 +179,16 @@ function draw() {
   $("#k-conv").textContent = `${pct(ordered.size, visitors.size)} of visitors ordered`;
   $("#k-rev").textContent = usd(revenue);
   $("#k-aov").textContent = nOrders ? `${usd(Math.round(revenue / nOrders))} per order` : "";
+  $("#k-orders").title = nGifts ? `${nGifts} gifted order${nGifts === 1 ? "" : "s"} not counted` : "";
+
+  // recent orders
+  const soldOn = o => o.is_gift ? "🎁 Gift" : o.channel === "etsy" ? "Etsy" : o.is_manual ? `Manual${o.payment_method ? ` · ${o.payment_method}` : ""}` : "Website";
+  $("#recent-orders").innerHTML = data.orders.length ? data.orders.map(o => `<tr>
+      <td><a href="index.html#${esc(o.id)}"><strong>MT-${esc(o.order_number)}</strong></a></td><td>${fmtDate(o.paid_at)}</td>
+      <td class="wrap">${(o.order_items || []).map(i => `${esc(i.product_name)} × ${i.qty}`).join("<br>") || "–"}</td>
+      <td>${o.is_gift ? `<span class="muted">Free</span>` : usd(o.total_cents)}</td><td>${esc(soldOn(o))}</td>
+      <td><span class="badge ${esc(o.status)}">${esc(STATUS_LABEL[o.status] || o.status)}</span></td></tr>`).join("")
+    : `<tr class="empty-row"><td colspan="6">No orders in this period.</td></tr>`;
 
   // funnel
   const steps = [["Visited", visitors.size], ["Added to cart", carted.size], ["Reached checkout", checkout.size], ["Clicked Pay", paid.size], ["Ordered", ordered.size]];
@@ -193,17 +213,21 @@ function draw() {
   $("#bars-x").innerHTML = buckets.map((b, i) => `<span>${i % every ? "" : hourly ? b.t.toLocaleTimeString([], { hour: "numeric" }) : b.t.toLocaleDateString([], { month: "short", day: "numeric" })}</span>`).join("");
 
   // carts: latest snapshot per visitor
-  const latest = new Map(), first = new Map();
-  for (const e of ev) { latest.set(e.visitor_id, e); if (!first.has(e.visitor_id)) first.set(e.visitor_id, e); }
+  // Paying empties the cart, so for people who ordered we keep the last cart they had before the thank-you page (2026-12-25).
+  const latest = new Map(), first = new Map(), bought = new Map(), lastFull = new Map();
+  for (const e of ev) { latest.set(e.visitor_id, e); if (!first.has(e.visitor_id)) first.set(e.visitor_id, e);
+    if (e.cart_count > 0) lastFull.set(e.visitor_id, e);
+    else if (e.event === "page_view" && isSuccess(e.page) && lastFull.has(e.visitor_id)) bought.set(e.visitor_id, lastFull.get(e.visitor_id)); }
   const everCart = new Set(ev.filter(e => e.cart_count > 0).map(e => e.visitor_id));
   let rows = [...latest.values()].filter(e => everCart.has(e.visitor_id) || ordered.has(e.visitor_id));
   if (cartView === "open") rows = rows.filter(e => e.cart_count > 0);
   rows.sort((a, b) => b.created_at.localeCompare(a.created_at));
   const yn = b => b ? `<span class="yes">Yes</span>` : `<span class="no">–</span>`;
   $("#carts").innerHTML = rows.length ? rows.map(e => {
-    const items = (e.cart_items || []).map(l => `${esc(names[l.id] || l.id)} × ${l.qty}`).join("<br>") || `<span class="muted">Empty</span>`;
+    const was = !e.cart_count && bought.get(e.visitor_id), c = was || e; // c = the cart to show: what they bought, or what's in it now
+    const items = (was ? `<span class="badge shipped">Bought</span><br>` : "") + (c.cart_items || []).map(l => `${esc(names[l.id] || l.id)} × ${l.qty}`).join("<br>") || `<span class="muted">Empty</span>`;
     const f = first.get(e.visitor_id);
-    return `<tr><td>${fmtDate(e.created_at)}</td><td class="wrap">${items}</td><td>${e.cart_count || 0}</td><td>${usd(e.cart_value_cents)}</td>
+    return `<tr><td>${fmtDate(e.created_at)}</td><td class="wrap">${items}</td><td>${c.cart_count || 0}</td><td>${usd(c.cart_value_cents)}</td>
       <td>${yn(checkout.has(e.visitor_id))}</td><td>${yn(paid.has(e.visitor_id))}</td><td>${yn(ordered.has(e.visitor_id))}</td>
       <td>${esc(sourceLabel(f.source))}${f.store ? `<br><span class="muted">Shop: ${esc(f.store)}</span>` : ""}</td><td>${e.device === "mobile" ? "Phone" : "Computer"}</td></tr>`;
   }).join("") : `<tr class="empty-row"><td colspan="9">${cartView === "open" ? "No carts with items in this period." : "No carts in this period."}</td></tr>`;
