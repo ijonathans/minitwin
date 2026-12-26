@@ -79,11 +79,11 @@ Deno.serve(async (req) => {
           },
         },
       })),
-      shipping_address_collection: { allowed_countries: SHIP_COUNTRIES },
+      shipping_address_collection: { allowed_countries: order.shipping_address?.country ? [order.shipping_address.country] : SHIP_COUNTRIES } /* locked: the shipping price was set for this country */,
       shipping_options: [{
         shipping_rate_data: {
           type: "fixed_amount",
-          display_name: order.shipping_cents ? "Standard shipping" : "Free shipping",
+          display_name: (order.shipping_address?.country ?? "US") !== "US" ? "International shipping" : order.shipping_cents ? "Standard shipping" : "Free shipping",
           fixed_amount: { amount: order.shipping_cents ?? 0, currency: "usd" },
         },
       }],

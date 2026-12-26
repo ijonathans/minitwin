@@ -2,7 +2,9 @@
 //        (racquet = which racquet the customer wants made mini, free text, asked for on the Order page)
 //        (strings / grip / grip_brand may be "Other: <text>" when the customer typed their own)
 //        (grip must be a color for every brand, or one listed for that grip_brand (product_options.brand), or "Other: <text>")
-//        customer?: { email, name, phone, line1, line2?, city, state, postal_code },
+//        customer?: { email, name, phone, line1, line2?, city, state, postal_code, country?, region? },
+//        (country: two-letter code, US if missing. Outside the US, _shared/2026-12-25-ship-rules.js checks the address and sets the shipping price;
+//        it must be the same file as site/js/2026-12-25-ship-rules.js.)
 //        store?: "<partner shop slug from its QR code>", discount_code?: "TWIN-XXXXX" }
 // POST { action: "check_code", code, qty? } -> { ok, code, percent, kind, min_qty, expires_at } | { error }   (live check for the checkout page)
 // Codes: "thank_you" (one use, printed on a card; only works once you link it to an order in Admin → Orders) or "promo" (created in Admin → Discounts: unlimited uses between
@@ -13,6 +15,9 @@
 // order before payment and pre-filled on Stripe's page (via a Stripe Customer).
 // Returns { url, order_number, uploads: [{ index, path, token }] }.
 import { admin, cors, hybridStrings, json, siteOrigins, stripe } from "../_shared/util.ts";
+import "../_shared/2026-12-25-ship-rules.js";
+
+const ShipRules = (globalThis as any).ShipRules;
 
 const MAX_LINES = 20, MAX_QTY = 20;
 const PHOTO_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif" };
@@ -55,12 +60,19 @@ async function findCode(db: any, raw: unknown, qty?: number): Promise<{ code?: a
 }
 
 type Contact = { email: string; name: string; phone: string;
-  address: { line1: string; line2: string | null; city: string; state: string; postal_code: string; country: string } };
+  address: { line1: string; line2: string | null; city: string; state: string | null; postal_code: string | null; country: string } };
 
 function readContact(c: any): { contact?: Contact; error?: string } {
   const s = (v: unknown, max: number) => typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "";
   const email = s(c?.email, 254).toLowerCase();
   const name = s(c?.name, 100);
+  const country = s(c?.country, 2).toUpperCase() || "US";
+  if (country !== "US") {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return { error: "Please enter a valid email address." };
+    const r = ShipRules.check(country, { name, phone: s(c?.phone, 30), line1: s(c?.line1, 200), line2: s(c?.line2, 200), city: s(c?.city, 100),
+      state: s(c?.state, 100), region: s(c?.region, 100), postal_code: s(c?.postal_code, 12) });
+    return r.error ? { error: r.error } : { contact: { email, name, phone: r.phone, address: r.address } };
+  }
   const digits = s(c?.phone, 30).replace(/\D/g, "");
   const phone = digits.length === 10 ? `+1${digits}` : digits.length === 11 && digits[0] === "1" ? `+${digits}` : "";
   const line1 = s(c?.line1, 200), line2 = s(c?.line2, 200), city = s(c?.city, 100);
@@ -163,7 +175,14 @@ Deno.serve(async (req) => {
   // Influencer code: credit the order to them, commission on the twins total after the discount (shipping excluded).
   const affiliateId = discount?.kind === "affiliate" ? discount.influencer_id : null;
   const commission = affiliateId ? Math.round((subtotal - discountCents) * (discount.commission_percent ?? 0) / 100) : null;
-  const shipping = subtotal >= settings.free_shipping_over_cents ? 0 : settings.shipping_flat_cents; // threshold uses the pre-discount subtotal
+  // US: flat price or free over the minimum (uses the pre-discount subtotal). Other countries: price by country and number of minis.
+  const country = contact?.address.country ?? "US";
+  let shipping = subtotal >= settings.free_shipping_over_cents ? 0 : settings.shipping_flat_cents;
+  if (country !== "US") {
+    const q = ShipRules.quote(country, totalQty);
+    if (q.contact) return json({ error: "That's a big order for international shipping. Please message us and we'll send you a shipping price." }, 400, h);
+    shipping = q.shipping;
+  }
 
   // 1) Pending order (with the buyer's details, so unpaid checkouts still show who they were)
   const { data: order, error: oErr } = await db.from("orders")
@@ -239,11 +258,11 @@ Deno.serve(async (req) => {
           },
         },
       })),
-      shipping_address_collection: { allowed_countries: SHIP_COUNTRIES },
+      shipping_address_collection: { allowed_countries: contact ? [country] : SHIP_COUNTRIES } /* locked: the shipping price was set for this country */,
       shipping_options: [{
         shipping_rate_data: {
           type: "fixed_amount",
-          display_name: shipping ? "Standard shipping" : "Free shipping",
+          display_name: country !== "US" ? `Shipping to ${ShipRules.get(country).name}` : shipping ? "Standard shipping" : "Free shipping",
           fixed_amount: { amount: shipping, currency: "usd" },
         },
       }],

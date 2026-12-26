@@ -852,3 +852,9 @@ body.lb-open { overflow: hidden; }
 .order-layout.is-loading .order-card { visibility: hidden; }
 @keyframes soft-pulse { from { opacity: 1; } to { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .store-card.is-loading > *, .order-layout.is-loading .order-main { animation: none; } }
+
+/* Checkout: countries without a state field, e.g. Germany (2026-12-25) */
+#state-box[hidden], #region-box[hidden], #ship-note:empty { display: none; }
+.addr-row.no-state { grid-template-columns: 1.4fr .8fr; }
+#ship-note { opacity: 1; }
+@media (max-width: 560px) { .addr-row.no-state label:first-child { grid-column: auto; } }

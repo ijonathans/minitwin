@@ -72,12 +72,16 @@ const Cart = {
   needsPhoto(l) { return !!PRODUCTS.find(x => x.id === l.id)?.requiresPhoto; },
   count() { return this.items.reduce((n, l) => n + l.qty, 0); },
   unit(l) { const p = PRODUCTS.find(x => x.id === l.id); return p ? p.price + (VARIANTS.finish[l.opts.finish] || 0) : 0; },
+  // International orders (2026-12-25): checkout.js sets this to (minis) => ShipRules quote. null = US prices.
+  intl: null,
   // pct = thank-you code discount (same per-unit rounding as the server). Free shipping uses the pre-discount subtotal.
   totals(pct = 0) {
     const c = d => Math.round(d * 100);
     const subC = this.items.reduce((s, l) => s + c(this.unit(l)) * l.qty, 0);
     const discC = pct ? this.items.reduce((s, l) => s + (c(this.unit(l)) - Math.round(c(this.unit(l)) * (100 - pct) / 100)) * l.qty, 0) : 0;
     const subtotal = subC / 100, discount = discC / 100;
+    const q = subC && this.intl ? this.intl(this.count()) : null;
+    if (q) return { subtotal, discount, shipping: q.shipping / 100, contact: q.contact, country: q.country, total: (subC - discC + q.shipping) / 100 };
     const shipping = subtotal === 0 || subtotal >= SHIPPING.freeOver ? 0 : SHIPPING.flat;
     return { subtotal, discount, shipping, total: (subC - discC) / 100 + shipping };
   },
@@ -106,12 +110,14 @@ const Cart = {
   },
   totalsHTML(disc = null, link = false) {
     const t = this.totals(disc?.percent || 0);
-    const left = SHIPPING.freeOver - t.subtotal;
+    const left = t.country ? 0 : SHIPPING.freeOver - t.subtotal; // free shipping is US only
+    const to = t.country ? ` to ${escH(ShipRules.get(t.country).name)}` : " (est.)";
     return `<div class="sum-row"><span>Subtotal</span><span>${money(t.subtotal)}</span></div>
       ${t.discount ? `<div class="sum-row sum-discount"><span>Discount (${escH(disc.code)}, ${disc.percent}% off)</span><span>−${money(t.discount)}</span></div>` : ""}
-      <div class="sum-row"><span>Shipping (est.)</span><span>${t.shipping ? money(t.shipping) : "Free"}</span></div>
+      <div class="sum-row"><span>Shipping${to}</span><span>${t.contact ? "Ask us" : t.shipping ? money(t.shipping) : "Free"}</span></div>
+      ${t.contact ? `<p class="pair-note"><strong>That's a big order!</strong> <a href="faq.html#contact">Message us for a shipping price →</a></p>` : ""}
       ${t.subtotal && left > 0 ? this.pairHTML(disc?.percent || 0, left, link) : ""}
-      <div class="sum-row sum-total"><span>Total</span><span>${money(t.total)}</span></div>`;
+      <div class="sum-row sum-total"><span>${t.contact ? "Total before shipping" : "Total"}</span><span>${money(t.total)}</span></div>`;
   },
   render() {
     document.querySelectorAll(".cart-count").forEach(el => { el.textContent = this.count(); el.dataset.n = this.count(); });
@@ -210,7 +216,7 @@ function updatePromo() {
   const prices = PRODUCTS.map(p => p.price).filter(n => n > 0);
   if (!prices.length) return;
   const n = Math.max(1, Math.ceil(SHIPPING.freeOver / Math.min(...prices)));
-  const text = SHIPPING.freeOver <= 0 ? "Free shipping on every order" : `Buy ${n} racquet${n === 1 ? "" : "s"}, get free shipping`;
+  const text = SHIPPING.freeOver <= 0 ? "Free shipping on every order" : `Buy ${n} racquet${n === 1 ? "" : "s"}, get free US shipping`;
   document.querySelectorAll(".promo-ship").forEach(el => { el.textContent = text; });
 }
 document.addEventListener("catalog:ready", () => { Cart.prune(); Track.send("page_view"); updatePromo(); });

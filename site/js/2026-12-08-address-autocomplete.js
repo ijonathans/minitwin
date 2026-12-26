@@ -9,6 +9,7 @@
   const input = form && form.elements.line1;
   if (!form || !input) return;
 
+  const country = () => form.elements.country?.value || "US"; // suggestions stay inside the chosen country (2026-12-25)
   let failed = false, errors = 0, session = null;
   let items = [], active = -1, timer = 0, seq = 0;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -38,7 +39,7 @@
     const my = ++seq;
     session = session || newSession();
     try {
-      const data = await call({ action: "suggest", input: text, session });
+      const data = await call({ action: "suggest", input: text, session, country: country() });
       if (my !== seq || document.activeElement !== input) return;
       items = (data && data.suggestions) || [];
       errors = 0;
@@ -92,7 +93,7 @@
     input.value = s.main;
     const used = session; session = null; // one session = typing + one pick
     try {
-      const data = await call({ action: "details", place_id: s.place_id, session: used });
+      const data = await call({ action: "details", place_id: s.place_id, session: used, country: country() });
       fill((data && data.address) || {});
     } catch (e) {
       console.warn("Could not load that address", e);
@@ -105,10 +106,15 @@
     if (a.unit && !form.elements.line2.value.trim()) set("line2", a.unit);
     if (a.city) set("city", a.city);
     if (a.state && [...form.elements.state.options].some(o => o.value === a.state)) set("state", a.state);
+    if (form.elements.region) set("region", document.getElementById("region-box").hidden ? "" : a.state || "");
     if (a.postal_code) set("postal_code", a.postal_code);
-    if (!a.has_number) { showHint("Please add your house or building number."); input.focus(); }
+    if (country() === "JP" && a.has_number) { showHint("Please check the address and add your building name and room number."); form.elements.line2.focus(); }
+    else if (!a.has_number) { showHint("Please add your house or building number."); input.focus(); }
     else { showHint(""); form.elements.line2.focus(); }
   }
+
+  // New country: old suggestions and the current Google session no longer apply.
+  form.elements.country?.addEventListener("change", () => { seq++; session = null; clearTimeout(timer); showHint(""); close(); });
 
   input.addEventListener("input", e => {
     showHint("");

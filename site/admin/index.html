@@ -130,6 +130,9 @@ function stripeLink(o) {
   return `<a href="https://dashboard.stripe.com/${test}payments/${esc(o.stripe_payment_intent)}" target="_blank" rel="noopener">View payment in Stripe ↗</a>`;
 }
 
+// "DE" -> "Germany"
+const countryName = c => { try { return c ? new Intl.DisplayNames(["en"], { type: "region" }).of(c) : ""; } catch { return c; } };
+
 async function openOrder(id) {
   let o = orders.find(x => x.id === id);
   if (!o) { const { data } = await sb.from("orders").select(ORDER_SELECT).eq("id", id).maybeSingle(); o = data; }
@@ -203,7 +206,7 @@ async function openOrder(id) {
       <div class="row"><button type="button" class="btn btn-sm btn-green" id="send-reminder" ${o.email ? "" : "disabled"}>${o.reminder_sent_at ? "Send reminder again" : "Send payment reminder"}</button></div>
       ${o.email ? "" : `<div class="muted" style="font-size:.85rem">No customer email on this order.</div>`}
     </div></div>` : ""}
-    <div><h3>Ship to</h3><p>${[a.line1, a.line2, [a.city, a.state, a.postal_code].filter(Boolean).join(" "), a.country].filter(Boolean).map(esc).join("<br>") || (o.is_manual ? (o.status === "pending_payment" ? "Pick up / hand over in person" : "Handed over in person") : "—")}</p></div>
+    <div><h3>Ship to</h3><p>${[a.line1, a.line2, [a.city, a.state, a.postal_code].filter(Boolean).join(" "), countryName(a.country)].filter(Boolean).map(esc).join("<br>") || (o.is_manual ? (o.status === "pending_payment" ? "Pick up / hand over in person" : "Handed over in person") : "—")}</p></div>
     ${o.notes ? `<div><h3>Customer notes</h3><p style="white-space:pre-wrap">${esc(o.notes)}</p></div>` : ""}
     <div><h3>Order photos <span class="muted" style="font-size:.85rem;font-weight:400;text-transform:none;letter-spacing:0">(private · only you see these, never emailed)</span></h3>
       <div class="ship-photos">

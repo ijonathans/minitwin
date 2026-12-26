@@ -16,9 +16,14 @@ const show = (v: string | null | undefined) => v && v.startsWith("Other: ") ? `$
 const host = (site: string) => site.replace(/^https?:\/\//, "");
 const firstName = (name: string | null | undefined) => (name || "").trim().split(/\s+/)[0] || "";
 const specs = (i: any) => `Strings: ${show(i.strings)} · Grip: ${i.grip_brand ? `${show(i.grip_brand)}, ` : ""}${show(i.grip)}${i.finish && i.finish !== "Standard" ? ` · ${i.finish}` : ""}`;
+// Country name for addresses outside the US ("DE" -> "Germany").
+const countryName = (code: string | null | undefined) => {
+  if (!code || code === "US") return "";
+  try { return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code; } catch { return code; }
+};
 const addressLines = (o: any) => {
   const a = o.shipping_address ?? {};
-  return [o.customer_name, a.line1, a.line2, [a.city, a.state, a.postal_code].filter(Boolean).join(" ")].filter(Boolean) as string[];
+  return [o.customer_name, a.line1, a.line2, [a.city, a.state, a.postal_code].filter(Boolean).join(" "), countryName(a.country)].filter(Boolean) as string[];
 };
 
 // ---------- building blocks ----------

@@ -1,8 +1,9 @@
 // Address autocomplete for the checkout page (2026-12-08).
 // The browser never sees the Google key: this function calls Google Places API (New) with the
 // GOOGLE_PLACES_KEY secret (Supabase → Edge Functions → Secrets) and returns only what the page needs.
-// POST { action: "suggest", input, session } -> { suggestions: [{ place_id, main, sub }] }
-// POST { action: "details", place_id, session } -> { address: { line1, unit, city, state, postal_code, has_number } }
+// `country` (2026-12-25): two-letter code, US by default. Suggestions stay inside that country.
+// POST { action: "suggest", input, session, country? } -> { suggestions: [{ place_id, main, sub }] }
+// POST { action: "details", place_id, session, country? } -> { address: { line1, unit, city, state, postal_code, has_number } }
 // `session` = one random id per typing session (crypto.randomUUID() in the browser), so Google bills
 // typing + one pick as a single session.
 import { cors, json, siteOrigins } from "../_shared/util.ts";
@@ -61,6 +62,35 @@ function toAddress(comps: Comp[]) {
   };
 }
 
+// Outside the US (2026-12-25): each country's own street order, region names and postal codes.
+const plain = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function toIntlAddress(country: string, comps: Comp[], formatted: string) {
+  const get = (type: string, short = false) => {
+    const c = comps.find((c) => (c.types ?? []).includes(type));
+    return c ? ((short ? c.shortText : c.longText) || c.longText || "") : "";
+  };
+  const number = get("street_number"), route = get("route", country === "CA"), ward = get("sublocality_level_1");
+  let city = (country === "GB" && get("postal_town")) || (country === "BR" && get("administrative_area_level_2")) || get("locality") || get("postal_town") || ward || get("administrative_area_level_3") ||
+    get("administrative_area_level_2") || get("neighborhood") || (["CA", "JP", "AU", "DE"].includes(country) ? "" : get("administrative_area_level_1"));
+  // "Böblinger Straße 7" or "7 Main Street": the same order Google uses for that country.
+  const word = route.split(" ").sort((a, b) => b.length - a.length).find((w) => w.length > 2 && formatted.includes(w)) ?? ""; // longest word that's in both: Google may shorten "Avenida"
+  const first = country !== "DE" && (!word || formatted.slice(0, formatted.indexOf(word)).includes(number));
+  let line1 = (first ? [number, route] : [route, number]).filter(Boolean).join(" ");
+  if (!route && country !== "JP") line1 = formatted.split(/,\s*/)[0] ?? ""; // places without street names
+  let state = get("administrative_area_level_1", country === "CA" || country === "AU" || country === "BR"), hasNumber = !!number || (!route && /\d/.test(line1));
+  if (country === "DE") state = ""; // not part of a German address
+  if (country === "IT") state = get("administrative_area_level_2", true) || state; // Italians write the province, like "RM"
+  if (country === "JP") { // block numbers, not streets: keep everything before the city in Google's own line
+    state = plain(get("administrative_area_level_1")).replace(/ (Prefecture|Metropolis)$/i, "");
+    const parts = plain(formatted).replace(/\u3012\s*/g, "").split(/,\s*/).filter((p) => p && p !== "Japan" && !/\d{3}-\d{4}/.test(p));
+    const at = parts.findIndex((p) => p === plain(city) || p === plain(ward));
+    line1 = (at > 0 ? parts.slice(0, at) : parts.slice(0, 1)).join(", ");
+    city = plain(ward && ward !== city && /Ward$/i.test(ward) ? `${ward}, ${city}` : city);
+    hasNumber = /\d/.test(line1);
+  }
+  return { line1, unit: country === "JP" ? "" : get("subpremise"), city, state, postal_code: get("postal_code"), has_number: hasNumber };
+}
+
 Deno.serve(async (req) => {
   const h = cors(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: h });
@@ -74,6 +104,9 @@ Deno.serve(async (req) => {
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON" }, 400, h); }
   const session = typeof body?.session === "string" && SESSION_RE.test(body.session) ? body.session : undefined;
+  const country = typeof body?.country === "string" ? body.country.toUpperCase() : "US";
+  if (!/^[A-Z]{2}$/.test(country)) return json({ error: "Unknown country" }, 400, h);
+  const us = country === "US", region = country.toLowerCase();
 
   try {
     if (body?.action === "suggest") {
@@ -81,8 +114,9 @@ Deno.serve(async (req) => {
       if (input.length < 3 || input.length > 100) return json({ suggestions: [] }, 200, h);
       const data = await google("https://places.googleapis.com/v1/places:autocomplete", {
         method: "POST",
-        body: JSON.stringify({ input, includedRegionCodes: ["us"], regionCode: "us", languageCode: "en-US",
-          includedPrimaryTypes: TYPES, ...(session ? { sessionToken: session } : {}) }),
+        body: JSON.stringify({ input, includedRegionCodes: [region], regionCode: region, languageCode: us ? "en-US" : "en",
+          // Outside the US people often type the street before the number, so streets count too. Japan has no street addresses: search everything.
+          ...(country === "JP" ? {} : { includedPrimaryTypes: us ? TYPES : [...TYPES, "route"] }), ...(session ? { sessionToken: session } : {}) }),
       }, "suggestions.placePrediction.placeId,suggestions.placePrediction.text.text," +
         "suggestions.placePrediction.structuredFormat.mainText.text,suggestions.placePrediction.structuredFormat.secondaryText.text");
       const suggestions = (data.suggestions ?? [])
@@ -93,15 +127,16 @@ Deno.serve(async (req) => {
           main: p.structuredFormat?.mainText?.text ?? p.text?.text ?? "",
           sub: (p.structuredFormat?.secondaryText?.text ?? "").replace(/,\s*USA$/, ""),
         }));
-      return json({ suggestions }, 200, h);
+      return json({ suggestions, country }, 200, h);
     }
 
     if (body?.action === "details") {
       const id = typeof body.place_id === "string" ? body.place_id : "";
       if (!PLACE_RE.test(id)) return json({ error: "Unknown address" }, 400, h);
-      const qs = new URLSearchParams({ languageCode: "en-US", regionCode: "us", ...(session ? { sessionToken: session } : {}) });
-      const data = await google(`https://places.googleapis.com/v1/places/${id}?${qs}`, { method: "GET" }, "addressComponents");
-      return json({ address: toAddress(data.addressComponents ?? []) }, 200, h);
+      const qs = new URLSearchParams({ languageCode: us ? "en-US" : "en", regionCode: region, ...(session ? { sessionToken: session } : {}) });
+      const data = await google(`https://places.googleapis.com/v1/places/${id}?${qs}`, { method: "GET" }, us ? "addressComponents" : "addressComponents,formattedAddress");
+      const comps = data.addressComponents ?? [];
+      return json({ address: us ? toAddress(comps) : toIntlAddress(country, comps, data.formattedAddress ?? ""), country }, 200, h);
     }
 
     return json({ error: "Unknown action" }, 400, h);

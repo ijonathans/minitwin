@@ -7,10 +7,16 @@ let discount = null; // { code, percent, min_qty, expires_at } once the server a
 const discountActive = () => discount && (!discount.min_qty || Cart.count() >= discount.min_qty) ? discount : null;
 const fileType = f => f.type || EXT_TYPES[(f.name.split(".").pop() || "").toLowerCase()] || "";
 // Contact + shipping details. Kept in sessionStorage (this tab only) so a buyer who goes back from Stripe doesn't retype them.
-const CONTACT_FIELDS = ["email", "phone", "name", "line1", "line2", "city", "state", "postal_code"];
+const CONTACT_FIELDS = ["country", "email", "phone", "name", "line1", "line2", "city", "state", "region", "postal_code"];
 const CONTACT_KEY = "minitwin-contact";
 function readContact(form) {
   const v = Object.fromEntries(CONTACT_FIELDS.map(k => [k, (form.elements[k]?.value || "").trim().replace(/\s+/g, " ")]));
+  // Outside the US: that country's address, postal code and phone formats (2026-12-25-ship-rules.js).
+  if (v.country !== "US") {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email)) return { field: "email", error: "Please enter a valid email address." };
+    const r = ShipRules.check(v.country, v);
+    return r.error ? r : { customer: { ...v, ...r.address, line2: r.address.line2 || "", state: r.address.state || "", phone: r.phone } };
+  }
   const digits = v.phone.replace(/\D/g, "");
   const checks = [
     ["email", /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email), "Please enter a valid email address."],
@@ -24,6 +30,36 @@ function readContact(form) {
   const bad = checks.find(([, ok]) => !ok);
   return bad ? { field: bad[0], error: bad[2] } : { customer: v };
 }
+
+// ---- Country (2026-12-25) ----
+// Swaps the labels, states and examples to match the chosen country, and prices shipping for it.
+let usForm = null; // the US version of the form, exactly as written in checkout.html
+function applyCountry(form) {
+  const f = form.elements, id = x => document.getElementById(x);
+  usForm ||= { states: f.state.innerHTML, phone: f.phone.placeholder, street: f.line1.placeholder };
+  if (f.country.options.length < 2)
+    f.country.innerHTML = ShipRules.open().map(c => `<option value="${c}">${ShipRules.get(c).name}</option>`).join("");
+  if (!f.country.value) f.country.value = "US";
+  const code = f.country.value, us = code === "US", c = ShipRules.get(code), had = f.state.value;
+  f.state.innerHTML = us ? usForm.states : `<option value="">Select</option>` + (c.states || []).map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+  f.state.value = [...f.state.options].some(o => o.value === had) ? had : "";
+  id("state-box").hidden = !us && !c.states; f.state.required = us || !!c.states;
+  id("region-box").hidden = us || !c.region; // typed region, for countries without a list
+  id("addr-row").classList.toggle("no-state", !us && !c.states && !c.region);
+  id("state-label").textContent = us ? "State" : c.state || "";
+  id("city-label").textContent = us ? "City" : c.city;
+  id("postal-label").textContent = us ? "ZIP code" : c.postal;
+  id("line2-label").textContent = code === "JP" ? "Building name and room number (if any)" : us ? "Apt, suite, etc. (optional)" : "Apt, unit, etc. (optional)";
+  f.postal_code.placeholder = us ? "30303" : c.postalEx;
+  f.postal_code.inputMode = us || /^\d+$/.test(c.postalEx) ? "numeric" : "text";
+  f.phone.placeholder = us ? usForm.phone : c.phoneEx;
+  f.phone.autocomplete = us ? "tel-national" : "tel";
+  f.line1.placeholder = us ? usForm.street : c.streetEx ? `Start typing, like ${c.streetEx}` : "Start typing your address";
+  id("ship-note").textContent = us ? "We ship to most countries. Pick yours above." : c.latin ? "Please use English letters for your name and address." : "";
+  Cart.intl = us ? null : qty => ShipRules.quote(code, qty);
+  renderSummary();
+}
+
 function showError(form, field, msg) {
   const box = document.getElementById("co-error");
   form.querySelectorAll("[aria-invalid]").forEach(el => el.removeAttribute("aria-invalid"));
@@ -40,7 +76,7 @@ function renderSummary() {
   l.innerHTML = Cart.linesHTML(false);
   document.getElementById("co-totals").innerHTML = Cart.totalsHTML(discountActive());
   if (discount) codeStatus();
-  document.getElementById("pay-btn").disabled = !Cart.items.length;
+  document.getElementById("pay-btn").disabled = !Cart.items.length || !!Cart.totals().contact;
   renderMiniSummary();
   renderPhotoFields();
 }
@@ -53,8 +89,8 @@ function renderMiniSummary() {
   mini.querySelector(".co-mini-count").textContent = `· ${n} racquet${n === 1 ? "" : "s"}`;
   mini.querySelector(".co-mini-total").textContent = money(t.total);
   const ship = mini.querySelector(".co-mini-ship");
-  ship.textContent = t.shipping ? `+ ${money(t.shipping)} shipping` : "Free shipping";
-  ship.classList.toggle("free", !t.shipping);
+  ship.textContent = t.contact ? "Message us for a shipping price" : t.shipping ? `${t.country ? "incl." : "+"} ${money(t.shipping)} shipping` : "Free shipping";
+  ship.classList.toggle("free", !t.shipping && !t.contact);
   mini.querySelector(".co-mini-body").innerHTML = Cart.linesHTML(false) + `<div class="co-mini-totals">${Cart.totalsHTML(d)}</div>`;
 }
 
@@ -168,16 +204,19 @@ document.addEventListener("DOMContentLoaded", () => {
   const form = document.getElementById("checkout-form");
   document.getElementById("code-btn").addEventListener("click", () => discount ? removeCode() : applyCode(document.getElementById("code-input").value));
   document.getElementById("code-input").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (!discount) applyCode(e.target.value); } });
+  applyCountry(form); // fills the country list before saved details go back in
   if (savedCode()) applyCode(savedCode(), false);
   try {
     const saved = JSON.parse(sessionStorage.getItem(CONTACT_KEY) || "{}");
-    for (const k of CONTACT_FIELDS) if (saved[k] && form.elements[k]) form.elements[k].value = saved[k];
+    if (ShipRules.open().includes(saved.country)) { form.elements.country.value = saved.country; applyCountry(form); }
+    for (const k of CONTACT_FIELDS) if (k !== "country" && saved[k] && form.elements[k]) form.elements[k].value = saved[k];
   } catch {}
   form.addEventListener("input", e => {
     if (e.target.getAttribute("aria-invalid")) showError(form);
     if (!CONTACT_FIELDS.includes(e.target.name)) return;
     try { sessionStorage.setItem(CONTACT_KEY, JSON.stringify(Object.fromEntries(CONTACT_FIELDS.map(k => [k, form.elements[k].value])))); } catch {}
   });
+  form.elements.country.addEventListener("change", () => { showError(form); applyCountry(form); });
   form.addEventListener("change", e => { if (["email", "name", "phone"].includes(e.target.name)) saveDraft(); });
   restoreDraft(form).then(saveDraft);
 
@@ -185,6 +224,7 @@ document.addEventListener("DOMContentLoaded", () => {
     e.preventDefault();
     const btn = document.getElementById("pay-btn");
     if (!Cart.items.length) return toast("Your cart is empty");
+    if (Cart.totals().contact) return toast("Please message us for a shipping price");
     if (!sb) return toast("Checkout is unavailable right now. Please try again shortly.");
     const { customer, field, error: contactError } = readContact(e.target);
     if (contactError) return showError(e.target, field, contactError);
