@@ -148,28 +148,42 @@ MINI TWIN | ${host(site)}`;
 
 export function paymentReminder(order: any, items: any[], site: string, payUrl: string) {
   const first = firstName(order.customer_name);
-  const body = `${h1("Your twin is waiting")}
+  const count = items.reduce((n, i) => n + (Number(i.qty) || 1), 0), many = count > 1;
+  // Discount line only on orders that used a code. The total already includes it.
+  const off = order.discount_code && order.discount_cents > 0 ? order.discount_cents : 0;
+  const pct = off && order.subtotal_cents ? Math.round((off / order.subtotal_cents) * 100) : 0;
+  const saved = `${many ? `Your ${count} Mini Twins are` : "Your Mini Twin is"} saved exactly as you picked ${many ? "them" : "it"}. We'll start making ${many ? "them" : "it"} as soon as you finish your order.`;
+  const points = [
+    ["Made for you.", "Handmade one at a time to match your racquet, strings and grip."],
+    ...(order.shipping_address ? [["Ships in 5–7 business days.", "You get tracking by email."]] : []),
+    ["Free remake.", "If it arrives damaged or wrong, tell us within 5 days and we'll make it again."],
+  ];
+  const ask = "Is something holding you back, or do you want to change a color? Just reply to this email.";
+  const body = `${h1(many ? "Your twins are waiting" : "Your twin is waiting")}
     ${p(first ? `Hi ${esc(first)},` : "Hi there,")}
-    ${p("Looks like you left a Mini Twin order in your cart. It's saved just as you picked it, whenever you're ready:")}
-    ${box(`${itemsTable(items)}<div style="padding-top:10px;font-weight:bold;color:${C.green}">Total ${usd(order.total_cents)}<span style="font-weight:normal;color:${C.soft}">${order.shipping_cents ? " incl. shipping" : " · free shipping"}</span></div>
-      ${button(payUrl, "Complete my order")}`)}
-    ${p("Each one is handmade to match the racquet you picked, with your strings and grip. Want a different racquet or color? Just reply and tell us.")}
-    ${p("If you have any questions before ordering, just reply to this email.")}
+    ${p(saved)}
+    ${box(`${itemsTable(items)}${off ? `<div style="padding-top:10px;color:${C.green}">Code <strong>${esc(order.discount_code)}</strong> is applied: you save <strong>${usd(off)}</strong></div>` : ""}<div style="padding-top:${off ? 4 : 10}px;font-weight:bold;font-size:17px;color:${C.green}">Total ${usd(order.total_cents)}<span style="font-weight:normal;font-size:15px;color:${C.soft}">${order.shipping_cents ? " incl. shipping" : " · free shipping"}</span></div>
+      ${button(payUrl, "Finish my order")}<div style="margin-top:-10px;font-size:13px;color:${C.soft}">Secure payment by Stripe</div>`)}
+    ${points.map(([t, d]) => p(`<strong style="color:${C.green}">${t}</strong> ${d}`, "margin-bottom:8px;")).join("")}
+    ${p(ask, "margin-top:18px;")}
     ${sign}`;
   const text = `${first ? `Hi ${first},` : "Hi there,"}
 
-Looks like you left a Mini Twin order in your cart. It's still there whenever you're ready:
+${saved}
+
 ${itemsText(items)}
-Total ${usd(order.total_cents)}
+${off ? `Code ${order.discount_code} is applied: you save ${usd(off)}\n` : ""}Total ${usd(order.total_cents)}${order.shipping_cents ? " incl. shipping" : ", free shipping"}
 
-Complete my order: ${payUrl}
+Finish my order: ${payUrl}
 
-Each one is handmade to match the racquet you picked, with your strings and grip. Want a different racquet or color? Just reply and tell us.
+${points.map(([t, d]) => `- ${t} ${d}`).join("\n")}
 
-If you have any questions before ordering, just reply to this email.
+${ask}
 
 ${signText(site)}`;
-  return { subject: "You left something in your cart - Mini Twin", html: layout({ site, preheader: "Your Mini Twin is saved in your cart. Finish your order anytime.", body }), text };
+  const it = many ? "Mini Twins are" : "Mini Twin is";
+  return { subject: pct ? `Your ${it} saved, with ${pct}% off` : `Your ${it} saved and ready`,
+    html: layout({ site, preheader: `${off ? `${usd(off)} off is already applied. ` : ""}Finish your order and we'll start making ${many ? "them" : "it"}.`, body }), text };
 }
 
 export function reviewRequest(order: any, site: string, reviewUrl: string) {
