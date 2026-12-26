@@ -65,11 +65,15 @@
 
   <h2 id="gift-cards">Influencer gift cards</h2>
   <p class="muted" style="margin-bottom:.75rem">The same card as the thank-you card, worded as a gift, for the free racquets you send influencers. It prints their own checkout code instead of a QR, so nothing new is created. Codes and commission are set on the <a href="influencers.html">Influencers</a> page.</p>
+  <p class="muted" style="margin-bottom:.75rem"><strong>Print together:</strong> tick the influencers, then choose how many thank-you cards to add. They share the same sheets, 4 cards per sheet, front and back.</p>
   <div class="toolbar">
-    <span class="spacer"></span>
     <label class="check" style="min-height:0"><input type="checkbox" id="gc-all"> Select all</label>
+    <span class="spacer"></span>
+    <label class="check" style="min-height:0">Add <input type="number" id="gc-ty" min="0" max="80" step="1" value="0" inputmode="numeric" style="width:4.5rem;height:auto;min-width:0;padding:.4rem .5rem;background:#fff"> thank-you cards</label>
+    <select id="gc-src" aria-label="Codes for the thank-you cards"><option value="new">with new codes</option><option value="unlinked">with codes not linked yet</option></select>
     <button type="button" class="btn btn-sm btn-green" id="gc-print" disabled>Print selected</button>
   </div>
+  <p class="notice" id="gc-hint" hidden></p>
   <div class="tbl-wrap"><table class="tbl stack gc-tbl">
     <thead><tr><th><span class="sr-only">Select</span></th><th>Influencer</th><th>Code</th><th>Their deal</th><th>Status</th><th></th></tr></thead>
     <tbody id="gc-rows"><tr class="empty-row"><td colspan="6">Loading…</td></tr></tbody>
@@ -156,8 +160,13 @@ function drawGifts() {
 }
 function gcSelection() {
   const n = $$(".gc-pick:checked").length;
-  $("#gc-print").disabled = !n; $("#gc-print").textContent = n ? `Print ${n} selected` : "Print selected";
+  const ty = gcThankYou(), total = n + ty, free = (4 - total % 4) % 4;
+  $("#gc-print").disabled = !n;
+  $("#gc-print").textContent = !n ? "Print selected" : ty ? `Print ${n} gift + ${ty} thank-you` : `Print ${n} selected`;
+  $("#gc-hint").hidden = !n;
+  $("#gc-hint").textContent = `${total} card${total === 1 ? "" : "s"} = ${Math.ceil(total / 4)} sheet${total > 4 ? "s" : ""}.${free ? ` There's room for ${free} more.` : " No empty spots."}${ty && $("#gc-src").value === "unlinked" ? " Codes not linked yet may already be on cards you printed before. Don't hand out the same code twice." : ""}`;
 }
+const gcThankYou = () => Math.min(80, Math.max(0, Math.floor(Number($("#gc-ty").value) || 0)));
 
 // ---- Thank-you card codes: list, filter, search, delete ----
 let tyRows = [], tyFilter = "all";
@@ -176,6 +185,7 @@ function drawThankYou() {
   $("#ty-stats").innerHTML = [["unlinked", "Not linked yet"], ["active", "Linked, not used"], ["used", "Used"], ["voided", "Voided"]]
     .map(([k, l]) => `<div class="stat"><b>${counts[k]}</b><span>${l}</span></div>`).join("");
   $("#ty-filter").innerHTML = Object.entries(TY_FILTERS).map(([k, l]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === tyFilter}">${l}${k === "all" ? ` (${tyRows.length})` : ` (${counts[k]})`}</button>`).join("");
+  $('#gc-src option[value="unlinked"]').textContent = `with codes not linked yet (${counts.unlinked})`;
   const list = tyVisible();
   $("#ty-rows").innerHTML = list.length ? list.map(c => {
     const k = tyState(c), [label, cls] = TY_STATE[k], canDelete = k !== "used";
@@ -288,9 +298,11 @@ requireAdmin().then(() => {
   });
   $("#gc-rows").addEventListener("change", e => { if (e.target.matches(".gc-pick")) gcSelection(); });
   $("#gc-all").addEventListener("change", e => { $$(".gc-pick").forEach(x => x.checked = e.target.checked); gcSelection(); });
+  $("#gc-ty").addEventListener("input", gcSelection); $("#gc-src").addEventListener("change", gcSelection);
   $("#gc-print").addEventListener("click", () => {
     const ids = $$(".gc-pick:checked").map(x => x.closest("tr").dataset.id);
-    if (ids.length) window.open(`card.html?gift=${ids.map(encodeURIComponent).join(",")}`, "_blank", "noopener");
+    const ty = gcThankYou();
+    if (ids.length) window.open(`card.html?gift=${ids.map(encodeURIComponent).join(",")}${ty ? `&ty=${ty}&src=${$("#gc-src").value}` : ""}`, "_blank", "noopener");
   });
   loadGifts();
   load();
