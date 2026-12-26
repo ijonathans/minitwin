@@ -865,3 +865,15 @@ body.lb-open { overflow: hidden; }
 .post-video .play { position: absolute; inset: 0; margin: auto; width: 68px; height: 68px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(24,62,44,.85); color: #fff; cursor: pointer; transition: transform .2s; }
 .post-video .play:hover { transform: scale(1.08); }
 .post-video .play:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+/* Home "From real players": compact cards, small photo beside the quote (2026-12-26). Long captions stop after 5 lines. */
+.proof { padding-block: clamp(2rem, 4vw, 3rem); }
+.proof-grid:not(.is-one) { gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.proof-grid:not(.is-one) .proof-card { margin: 0; padding: .9rem; grid-template-columns: 150px minmax(0, 1fr); gap: 1.1rem; align-items: center; border: 1px solid var(--line); border-radius: var(--radius); }
+.proof-grid:not(.is-one) .proof-card:not(:has(.proof-photos)) { grid-template-columns: 1fr; }
+.proof-grid:not(.is-one) .proof-photos img { border-radius: 10px; }
+.proof-grid:not(.is-one) .proof-text { gap: .5rem; }
+.proof-grid:not(.is-one) blockquote { margin: 0; font-size: 1rem; }
+.proof-grid:not(.is-one) blockquote span { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.proof-grid:not(.is-one) figcaption { font-size: .88rem; }
+@media (max-width: 480px) { .proof-grid:not(.is-one) .proof-card { grid-template-columns: 104px minmax(0, 1fr); gap: .9rem; padding: .75rem; } .proof-grid:not(.is-one) blockquote { font-size: .95rem; } }

@@ -6,6 +6,7 @@
   if (!sec || !grid || typeof sb === "undefined" || !sb) return;
   const https = u => (/^https:\/\//.test(u || "") ? u : null);
   const photosOf = p => (p.images && p.images.length ? p.images : [p.image_url]).filter(https);
+  const tidy = t => t.replace(/[\s\u2800\u3164\u200b]+/g, " ").trim(); // Instagram captions come with invisible blank characters
   const stars = n => (n ? `<div class="stars" role="img" aria-label="${n} out of 5 stars">${"★".repeat(n)}${"☆".repeat(5 - n)}</div>` : "");
   sb.from("community_posts").select("id, kind, author, body, rating, link, images, image_url")
     .eq("active", true).in("kind", ["instagram", "review"]).not("body", "is", null)
@@ -20,7 +21,7 @@
         return `<figure class="proof-card">
           ${ph.length ? `<div class="proof-photos n${ph.length}">${ph.map((u, i) => `<img src="${escH(u)}" alt="${escH(`Photo shared by ${p.author || "a customer"}${ph.length > 1 ? `, ${i + 1} of ${ph.length}` : ""}`)}" loading="lazy" decoding="async">`).join("")}</div>` : ""}
           <div class="proof-text">${p.kind === "review" ? stars(p.rating) : ""}
-            <blockquote>“${escH(p.body.trim())}”</blockquote>
+            <blockquote><span>“${escH(tidy(p.body))}”</span></blockquote>
             <figcaption><strong>${escH(p.author || "MINI TWIN customer")}</strong>${link ? ` · <a href="${escH(link)}" target="_blank" rel="noopener">${p.kind === "instagram" ? "See it on Instagram" : "Read more"} ↗</a>` : ""}</figcaption></div>
         </figure>`;
       }).join("");
