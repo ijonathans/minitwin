@@ -15,7 +15,10 @@
   const altOf = p => p.kind === "custom_order" ? `MINI TWIN keychains${p.author ? ` ${p.author.toLowerCase().startsWith("made for") ? p.author.charAt(0).toLowerCase() + p.author.slice(1) : `made for ${p.author}`}` : " made for a customer"}` : p.author ? `Photo shared by ${p.author}` : "Customer photo of a MINI TWIN";
   const posts = [];
   const photosHTML = (p, idx) => {
-    const ph = photosOf(p), alt = altOf(p);
+    const ph = photosOf(p), alt = altOf(p), video = https(p.video_url);
+    // Uploaded MP4 (2026-12-26): the cover shows with a play button; the video only loads when tapped.
+    if (video) return `<div class="post-video"><video src="${escH(video)}" ${ph[0] ? `poster="${escH(ph[0])}" preload="none"` : `preload="metadata"`} playsinline></video>
+      <button type="button" class="play" aria-label="Play video"><svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>`;
     if (!ph.length) return "";
     if (ph.length === 1) return `<button type="button" class="post-photo" data-post="${idx}" data-i="0" aria-label="Open photo"><img src="${escH(ph[0])}" alt="${escH(alt)}" loading="lazy" decoding="async"></button>`;
     const shown = ph.slice(0, 4), more = ph.length - shown.length;
@@ -82,6 +85,12 @@
     .then(({ data, error }) => {
       if (error || !data || !data.length) return empty();
       grid.innerHTML = data.map(postHTML).join("");
+      grid.addEventListener("click", e => {
+        const b = e.target.closest(".post-video .play"); if (!b) return;
+        const v = b.previousElementSibling;
+        grid.querySelectorAll("video").forEach(x => x !== v && x.pause()); // one at a time
+        v.controls = true; b.remove(); v.focus(); v.play().catch(() => {});
+      });
       grid.addEventListener("click", e => { const b = e.target.closest("[data-post]"); if (b) openViewer(posts[b.dataset.post], Number(b.dataset.i)); });
       if (strip) strip.hidden = false;
     });

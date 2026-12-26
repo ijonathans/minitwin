@@ -858,3 +858,10 @@ body.lb-open { overflow: hidden; }
 .addr-row.no-state { grid-template-columns: 1.4fr .8fr; }
 #ship-note { opacity: 1; }
 @media (max-width: 560px) { .addr-row.no-state label:first-child { grid-column: auto; } }
+
+/* Gallery: uploaded videos (2026-12-26) */
+.post-video { position: relative; background: #0c1812; }
+.post-video video { display: block; width: 100%; height: auto; max-height: 80vh; }
+.post-video .play { position: absolute; inset: 0; margin: auto; width: 68px; height: 68px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(24,62,44,.85); color: #fff; cursor: pointer; transition: transform .2s; }
+.post-video .play:hover { transform: scale(1.08); }
+.post-video .play:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
