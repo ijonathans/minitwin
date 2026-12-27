@@ -35,6 +35,8 @@ Deno.serve(async (req) => {
   const payUrl = `${site}/pay.html?t=${order.resume_token}`;
   const m = paymentReminder(order, items ?? [], site, payUrl);
 
+  // Preview (2026-12-26): Admin shows the exact email first; nothing is sent or recorded.
+  if (body?.preview === true) return json({ preview: true, to: order.email, from, subject: m.subject, html: m.html }, 200, h);
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },

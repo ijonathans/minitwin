@@ -38,6 +38,8 @@ Deno.serve(async (req) => {
   const reviewUrl = `${site}/review.html?t=${order.resume_token}`;
   const m = reminder ? reviewReminder(order, site, reviewUrl) : reviewRequest(order, site, reviewUrl);
 
+  // Preview (2026-12-26): Admin shows the exact email first; nothing is sent or recorded.
+  if (body?.preview === true) return json({ preview: true, to: order.email, from, subject: m.subject, html: m.html }, 200, h);
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },

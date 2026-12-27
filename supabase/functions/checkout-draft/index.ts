@@ -1,6 +1,7 @@
 // Public (no sign-in), added 2026-12-11. Saves a checkout the shopper started, so Admin can send a reminder if they don't pay.
-// POST { action: "save", token?, email, name?, phone?, items: [cart lines], visitor_id? } → { token }
-//      { action: "restore", token } → { items, email, name, phone }   (the "Finish my order" link in the reminder email)
+// POST { action: "save", token?, email, name?, phone?, items: [cart lines], visitor_id?, country?, discount_code? } → { token }
+//        country is only sent once the shopper picked one or typed an address (2026-12-26), so a reminder never guesses the shipping price.
+//      { action: "restore", token } → { items, email, name, phone, country, discount_code }   (the "Finish my order" link in the reminder email)
 //      { action: "unsubscribe", token } → { ok }                       (marks every saved checkout for that email)
 // The table is not readable from the site; only this function writes it and only admins read it.
 import { admin, cors, json } from "../_shared/util.ts";
@@ -31,9 +32,9 @@ Deno.serve(async (req) => {
 
   if (b?.action === "restore" || b?.action === "unsubscribe") {
     if (!token) return json({ error: "This link isn't valid." }, 400, h);
-    const { data: d } = await db.from("checkout_drafts").select("id, email, name, phone, items").eq("token", token).maybeSingle();
+    const { data: d } = await db.from("checkout_drafts").select("id, email, name, phone, items, country, discount_code").eq("token", token).maybeSingle();
     if (!d) return json({ error: "This link has expired." }, 404, h);
-    if (b.action === "restore") return json({ items: d.items, email: d.email, name: d.name, phone: d.phone }, 200, h);
+    if (b.action === "restore") return json({ items: d.items, email: d.email, name: d.name, phone: d.phone, country: d.country, discount_code: d.discount_code }, 200, h);
     await db.from("checkout_drafts").update({ unsubscribed_at: new Date().toISOString() }).eq("email", d.email).is("unsubscribed_at", null);
     return json({ ok: true }, 200, h);
   }
@@ -43,13 +44,15 @@ Deno.serve(async (req) => {
   if (!EMAIL_RE.test(email)) return json({ error: "Invalid email" }, 400, h);
   const items = cleanItems(b?.items);
   const name = s(b?.name, 100) || null, phone = s(b?.phone, 30) || null, visitor = s(b?.visitor_id, 64) || null;
+  const country = /^[A-Z]{2}$/.test(b?.country ?? "") ? b.country : null;
+  const code = /^[A-Z0-9-]{4,20}$/.test(b?.discount_code ?? "") ? b.discount_code : null;
 
   // Value shown in Admin: product prices × qty (finish extras ignored; Admin shows it as an estimate).
   const ids = [...new Set(items.map((l) => l.id))];
   const { data: products } = ids.length ? await db.from("products").select("id, price_cents").in("id", ids) : { data: [] };
   const price = (id: string) => products?.find((p: any) => p.id === id)?.price_cents ?? 0;
   const row = { email, name, phone, items, item_count: items.reduce((n, l) => n + l.qty, 0), value_cents: items.reduce((n, l) => n + price(l.id) * l.qty, 0),
-                visitor_id: visitor, updated_at: new Date().toISOString() };
+                visitor_id: visitor, country, discount_code: code, updated_at: new Date().toISOString() };
   // Someone who unsubscribed before stays unsubscribed.
   const { count: unsub } = await db.from("checkout_drafts").select("id", { count: "exact", head: true }).eq("email", email).not("unsubscribed_at", "is", null);
   const extra = unsub ? { unsubscribed_at: new Date().toISOString() } : {};

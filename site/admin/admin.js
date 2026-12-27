@@ -80,3 +80,40 @@ function trackingUrl(carrier, raw) {
     : carrier === "fedex" ? `https://www.fedex.com/fedextrack/?trknbr=${n}`
     : `https://www.google.com/search?q=${n}+tracking`;
 }
+
+// ---- Email preview (2026-12-26): every email sent from Admin shows here first and goes out only when you click Send ----
+// Resolves with the function's reply once sent, null if you closed it, or { failed } if the email couldn't be built.
+async function callFn(name, body) {
+  const { data, error } = await sb.functions.invoke(name, { body });
+  let msg = data?.error;
+  if (error && !msg) { try { msg = (await error.context.json()).error; } catch {} msg ||= error.message || "unknown error"; }
+  return { data, msg };
+}
+async function reviewEmail(fn, body, { note = "", cancel = "Don't send" } = {}) {
+  toast("Preparing the email…");
+  const { data: m, msg } = await callFn(fn, { ...body, preview: true });
+  if (msg || !m?.html) return { failed: msg || "the preview didn't load, so nothing was sent" };
+  const d = document.createElement("dialog");
+  d.className = "mail-modal"; d.setAttribute("aria-labelledby", "mail-title");
+  d.innerHTML = `<div class="mail-head"><h2 id="mail-title">Check this email before it goes out</h2>
+      <dl><dt>To</dt><dd><strong>${esc(m.to)}</strong></dd><dt>From</dt><dd>${esc(m.from)}</dd><dt>Subject</dt><dd><strong>${esc(m.subject)}</strong></dd></dl>
+      ${note ? `<p class="mail-note">${esc(note)}</p>` : ""}</div>
+    <iframe title="Email preview" sandbox=""></iframe>
+    <div class="mail-foot"><span class="field-error" role="alert"></span><button type="button" class="btn btn-sm btn-ghost" data-x>${esc(cancel)}</button><button type="button" class="btn btn-sm btn-green" data-send>Send email</button></div>`;
+  $("iframe", d).srcdoc = m.html.replace("<head>", '<head><base target="_blank">'); // sandboxed: links in the preview do nothing
+  document.body.append(d); d.showModal(); $("[data-x]", d).focus();
+  return new Promise(resolve => {
+    let sending = false;
+    const done = v => { d.close(); d.remove(); resolve(v); };
+    d.addEventListener("keydown", e => e.stopPropagation()); // Escape closes this window, not the order behind it
+    d.addEventListener("cancel", e => { e.preventDefault(); if (!sending) done(null); });
+    $("[data-x]", d).addEventListener("click", () => done(null));
+    $("[data-send]", d).addEventListener("click", async e => {
+      if (sending) return;
+      const btn = e.currentTarget; sending = true; btn.textContent = "Sending…"; $$("button", d).forEach(b => b.disabled = true); $(".field-error", d).textContent = "";
+      const { data, msg } = await callFn(fn, body);
+      if (msg || !data?.ok) { sending = false; btn.textContent = "Send email"; $$("button", d).forEach(b => b.disabled = false); $(".field-error", d).textContent = `Not sent: ${msg || "unknown error"}`; return; }
+      done(data);
+    });
+  });
+}

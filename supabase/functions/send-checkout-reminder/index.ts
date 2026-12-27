@@ -1,8 +1,28 @@
 // POST { draft_id }  (admin only: "Send reminder" in Admin → Orders → Abandoned checkouts), added 2026-12-11.
 // Emails the shopper their saved cart with a "Finish my order" link (minitwin.store/checkout?restore=<token>)
 // and an unsubscribe link, then records reminded_at. Sender: REMINDER_FROM_EMAIL if set, else hello@minitwin.store.
-import { admin, cors, env, json, siteOrigins } from "../_shared/util.ts";
+// Since 2026-12-26: same design as the payment reminder, uses the saved country and discount code, and won't send if they have an unpaid order
+// (that order's own payment reminder is the right email).
+import "../_shared/2026-12-25-ship-rules.js";
+import { admin, cors, env, json, orderLabel, siteOrigins } from "../_shared/util.ts";
 import { checkoutReminder } from "../_shared/email.ts";
+
+const ShipRules = (globalThis as any).ShipRules;
+const UNPAID_DAYS = 14; // keep the same as Admin → Abandoned checkouts
+
+// The saved code, if it would still work at checkout right now (same rules as create-checkout).
+async function liveCode(db: any, code: string | null, qty: number) {
+  if (!code) return null;
+  const { data: c } = await db.from("discount_codes").select("code, kind, order_id, percent, starts_at, expires_at, used_at, min_qty, influencer_id").eq("code", code).maybeSingle();
+  const now = new Date();
+  if (!c || (c.kind === "thank_you" && (c.used_at || !c.order_id)) || (c.starts_at && new Date(c.starts_at) > now) || (c.expires_at && new Date(c.expires_at) < now)) return null;
+  if (c.min_qty && qty < c.min_qty) return null;
+  if (c.kind === "affiliate") {
+    const { data: inf } = await db.from("stores").select("active").eq("id", c.influencer_id ?? "").maybeSingle();
+    if (!inf?.active) return null;
+  }
+  return c;
+}
 
 Deno.serve(async (req) => {
   const h = cors(req);
@@ -21,7 +41,11 @@ Deno.serve(async (req) => {
   const { data: d } = await db.from("checkout_drafts").select("*").eq("id", body?.draft_id ?? "").maybeSingle();
   if (!d) return json({ error: "Checkout not found." }, 404, h);
   if (d.unsubscribed_at) return json({ error: "They unsubscribed, so no reminder can be sent." }, 400, h);
-  const { count: ordered } = await db.from("orders").select("id", { count: "exact", head: true }).ilike("email", d.email.replace(/[\\%_]/g, (m: string) => "\\" + m)).gte("created_at", d.created_at);
+  const sameEmail = d.email.replace(/[\\%_]/g, (m: string) => "\\" + m);
+  const { data: unpaid } = await db.from("orders").select("order_number").ilike("email", sameEmail).eq("status", "pending_payment").eq("is_manual", false)
+    .gte("created_at", new Date(Date.now() - UNPAID_DAYS * 86400000).toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (unpaid) return json({ error: `They already have an unpaid order. Open ${orderLabel(unpaid.order_number)} and click Send payment reminder instead.` }, 400, h);
+  const { count: ordered } = await db.from("orders").select("id", { count: "exact", head: true }).ilike("email", sameEmail).gte("created_at", d.created_at);
   if (ordered) return json({ error: "They've already placed an order since. Check Orders." }, 400, h);
 
   const [{ data: products }, { data: options }, { data: settings }] = await Promise.all([
@@ -37,15 +61,22 @@ Deno.serve(async (req) => {
   if (!items.length) return json({ error: "Their cart has nothing that's still for sale." }, 400, h);
   const subtotal = items.reduce((n: number, i: any) => n + i.unit_price_cents * i.qty, 0);
   const freeOver = settings?.free_shipping_over_cents ?? 0, flat = settings?.shipping_flat_cents ?? 0;
-  const shipping = subtotal >= freeOver ? 0 : flat;
+  const qty = items.reduce((n: number, i: any) => n + i.qty, 0);
+  // US: flat or free over the minimum. Other countries: same price list as checkout. Unknown country, or too many minis for a set price: null.
+  const quote = d.country && d.country !== "US" ? ShipRules.quote(d.country, qty) : null;
+  const shipping = d.country === "US" ? (subtotal >= freeOver ? 0 : flat) : quote && !quote.contact ? quote.shipping : null;
+  const code = await liveCode(db, d.discount_code, qty);
+  const discount = code ? items.reduce((n: number, i: any) => n + (i.unit_price_cents - Math.round(i.unit_price_cents * (100 - code.percent) / 100)) * i.qty, 0) : 0;
 
   const key = env("RESEND_API_KEY");
   const from = env("REMINDER_FROM_EMAIL", "Jonathan from MINI TWIN <hello@minitwin.store>");
   const replyTo = (from.match(/<([^>]+)>/)?.[1] ?? from).trim();
   if (!key) return json({ error: "Email isn't set up (Resend)." }, 500, h);
   const site = siteOrigins()[0];
-  const m = checkoutReminder({ name: d.name, items, subtotalCents: subtotal, shippingCents: shipping, freeLeftCents: Math.max(0, freeOver - subtotal) },
+  const m = checkoutReminder({ name: d.name, items, subtotalCents: subtotal, shippingCents: shipping, code: code?.code, percent: code?.percent, discountCents: discount },
     site, `${site}/checkout?restore=${d.token}`, `${site}/unsubscribe?t=${d.token}`);
+  // Preview (2026-12-26): Admin shows the exact email first; nothing is sent or recorded.
+  if (body?.preview === true) return json({ preview: true, to: d.email, from, subject: m.subject, html: m.html }, 200, h);
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({ from, to: [d.email], reply_to: replyTo, subject: m.subject, html: m.html, text: m.text,

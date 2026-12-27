@@ -370,3 +370,39 @@ body.has-savebar main { padding-bottom: 7rem; }
 
 /* Products: hidden search keywords (2026-12-13) */
 .f-keys { grid-column: 1 / -1; }
+
+/* Email preview before sending (2026-12-26) */
+.mail-modal { width: min(720px, calc(100vw - 24px)); height: min(900px, calc(100dvh - 24px)); max-width: none; max-height: none; margin: auto; padding: 0; border: 0; border-radius: 16px; background: #fff; color: var(--green); overflow: hidden; }
+.mail-modal[open] { display: flex; flex-direction: column; }
+.mail-modal::backdrop { background: rgba(24,62,44,.55); }
+.mail-head { padding: 1rem 1.25rem .8rem; border-bottom: 1px solid var(--chalk-2); }
+.mail-head h2 { margin: 0 0 .5rem; font-size: 1.15rem; }
+.mail-head dl { display: grid; grid-template-columns: auto 1fr; gap: .15rem .8rem; margin: 0; font-size: .9rem; }
+.mail-head dt { opacity: .7; } .mail-head dd { margin: 0; overflow-wrap: anywhere; }
+.mail-note { margin: .6rem 0 0; padding: .5rem .75rem; border-radius: 10px; background: #fff4d6; color: #6b4a00; font-size: .88rem; }
+.mail-modal iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: #F3EDE1; }
+.mail-foot { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: flex-end; padding: .8rem 1.25rem; border-top: 1px solid var(--chalk-2); }
+.mail-foot .field-error { flex: 1 1 200px; }
+.mail-foot .field-error:empty { flex-basis: 0; }
+
+/* Profit (2026-12-26): box on Orders, breakdown on Analytics */
+a.stat { color: inherit; text-decoration: none; }
+a.stat:hover { border-color: var(--green); }
+.stat small { display: block; font-size: .78rem; opacity: .75; }
+#profit { margin-bottom: 2.25rem; scroll-margin-top: 1rem; }
+.pf-top b { display: block; font-size: 2.2rem; line-height: 1.1; }
+.pf-top span { font-size: .88rem; opacity: .75; }
+.pf-rows { margin: 1rem 0; }
+.pf-rows .pf-total { border-top: 2px solid var(--green); padding-top: .5rem; font-weight: 700; }
+.pf-rows .pf-total span:last-child { opacity: 1; }
+.pf-note { font-size: .82rem; margin: .6rem 0; }
+.pf-form { display: flex; gap: .5rem; align-items: center; font-size: .9rem; }
+.pf-form input { min-width: 0; width: 5.5rem; min-height: 40px; padding: .4rem .6rem; background: #fff; }
+.pf-form label { flex: 1; }
+.pf-miss { padding: .5rem 0; border-top: 1px solid var(--chalk-2); }
+.pf-miss > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pf-add { flex-wrap: wrap; }
+.pf-add [name=spent_on] { width: 9.5rem; }
+.pf-add [name=what] { flex: 1 1 9rem; }
+#pf-missing, .pf-exp { max-height: 340px; overflow-y: auto; }
+.pf-x { border: 0; background: none; color: #a33; font-size: 1.15rem; line-height: 1; padding: .3rem .45rem; cursor: pointer; }

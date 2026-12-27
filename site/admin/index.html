@@ -24,6 +24,7 @@
     <div class="stat"><b id="s-printing">–</b><span>Printing</span></div>
     <div class="stat"><b id="s-rev">–</b><span>Revenue, last 30 days</span></div>
     <div class="stat"><b id="s-count">–</b><span>Paid orders, last 30 days</span></div>
+    <a class="stat" id="s-profit-box" href="analytics.html#profit" title="See how this is worked out"><b id="s-profit">–</b><span id="s-profit-label">Profit this year</span><small id="s-profit-note"></small></a>
   </div>
 
   <div class="toolbar">
@@ -44,7 +45,7 @@
   </table></div>
 
   <h2 id="abandoned" style="margin-top:2.5rem">Abandoned checkouts <span class="muted" id="ab-count" style="font-size:1rem"></span></h2>
-  <p class="muted" style="margin-bottom:.75rem">People who typed their email at checkout but haven't ordered yet. Anyone who places an order afterwards drops off this list. A reminder is sent only when you click Send reminder, and each one has an unsubscribe link.</p>
+  <p class="muted" style="margin-bottom:.75rem">People who typed their email at checkout but haven't ordered yet. Anyone who places an order afterwards drops off this list. A reminder is sent only when you click Send reminder, and each one has an unsubscribe link. If someone already has an unpaid order, open that order and send its payment reminder instead. You see every email before it goes out.</p>
   <div class="tbl-wrap"><table class="tbl stack ab-tbl">
     <thead><tr><th>Last seen</th><th>Customer</th><th>Cart</th><th>Value</th><th>Reminder</th><th></th></tr></thead>
     <tbody id="ab-rows"><tr class="empty-row"><td colspan="6">Loading…</td></tr></tbody>
@@ -60,6 +61,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../js/supabase-client.js"></script>
 <script src="admin.js"></script>
+<script src="2026-12-26-profit.js"></script>
 <script>
 const showOpt = v => typeof v === "string" && v.startsWith("Other: ") ? `${v.slice(7)} (custom)`
   : typeof v === "string" && v.startsWith("Hybrid: ") ? `Hybrid, ${v.slice(8)}` : (v ?? ""); // "Hybrid, Black mains / White crosses"
@@ -91,7 +93,15 @@ async function load() {
   orders = data; draw(); stats();
 }
 
+async function profitBox() {
+  try {
+    const p = await Profit.load("this"), n = p.t.missing.length;
+    $("#s-profit").textContent = Profit.money(p.t.profit); $("#s-profit-label").textContent = `Profit, ${p.label}`;
+    $("#s-profit-note").textContent = n ? `${n} order${n === 1 ? "" : "s"} missing a cost` : "All costs in";
+  } catch (e) { console.error(e); $("#s-profit-note").textContent = "Couldn't load"; }
+}
 async function stats() {
+  profitBox();
   const since = new Date(Date.now() - 30 * 864e5).toISOString();
   const [todo, printing, recent] = await Promise.all([
     sb.from("orders").select("id", { count: "exact", head: true }).eq("status", "paid"),
@@ -223,6 +233,7 @@ async function openOrder(id) {
           <button type="button" class="btn btn-green" id="track-check">Check ↗</button>
         </div>
         <p class="notice" id="carrier-hint" aria-live="polite"></p>
+        ${o.is_gift ? "" : `<label>Postage you paid ($) <span class="muted" style="font-weight:400">(for your profit, the customer never sees it)</span><input name="postage" inputmode="decimal" placeholder="e.g. 4.75" value="${o.postage_cents != null ? (o.postage_cents / 100).toFixed(2) : ""}"></label>`}
         <div class="ship-photos">
           <div class="ship-photos-head"><strong>Photos of the finished twin</strong> <span class="muted">(optional, up to 4, shown in the email)</span></div>
           <div class="ship-thumbs" id="ship-thumbs"></div>
@@ -266,15 +277,10 @@ async function openOrder(id) {
     // First click sends the review request; after that the button sends the "A quick favor?" reminder (one-tap stars).
     const reminder = !!o.review_email_at;
     const label = !reminder ? "Send review request" : o.review_reminder_at ? "Send reminder again" : "Send reminder";
-    const ask = reminder
-      ? `Email a review reminder for MT-${o.order_number} to ${o.email}?\n\nReview request sent ${fmtDate(o.review_email_at)}.${o.review_reminder_at ? `\nReminder already sent ${fmtDate(o.review_reminder_at)}.` : ""}`
-      : `Email a review request for MT-${o.order_number} to ${o.email}?`;
-    if (!confirm(ask)) return;
-    const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Sending…";
-    const { data, error } = await sb.functions.invoke("send-review-request", { body: { order_id: o.id, reminder } });
-    let msg = data?.error;
-    if (error && !msg) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }
-    if (msg || !data?.ok) { btn.disabled = false; btn.textContent = label; return toast(`${reminder ? "Reminder" : "Review request"} not sent: ${msg || "unknown error"}`); }
+    const note = reminder ? `Review request sent ${fmtDate(o.review_email_at)}.${o.review_reminder_at ? ` Reminder already sent ${fmtDate(o.review_reminder_at)}.` : ""}` : "";
+    const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Opening preview…";
+    const data = await reviewEmail("send-review-request", { order_id: o.id, reminder }, { note });
+    if (!data?.ok) { btn.disabled = false; btn.textContent = label; return toast(data ? `${reminder ? "Reminder" : "Review request"} not sent: ${data.failed}` : "Not sent"); }
     toast(`${reminder ? "Review reminder" : "Review request"} emailed to ${data.to}`);
     await load(); openOrder(o.id);
   });
@@ -294,13 +300,9 @@ async function openOrder(id) {
     toast("Influencer info saved"); await load(); openOrder(o.id);
   });
   $("#send-reminder")?.addEventListener("click", async e => {
-    const again = o.reminder_sent_at ? `\n\nA reminder was already sent ${fmtDate(o.reminder_sent_at)}.` : "";
-    if (!confirm(`Email a payment reminder for MT-${o.order_number} to ${o.email}?${again}`)) return;
-    const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Sending…";
-    const { data, error } = await sb.functions.invoke("send-payment-reminder", { body: { order_id: o.id } });
-    let msg = data?.error;
-    if (error && !msg) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }
-    if (msg || !data?.ok) { btn.disabled = false; btn.textContent = o.reminder_sent_at ? "Send reminder again" : "Send payment reminder"; return toast(`Reminder not sent: ${msg || "unknown error"}`); }
+    const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Opening preview…";
+    const data = await reviewEmail("send-payment-reminder", { order_id: o.id }, { note: o.reminder_sent_at ? `A reminder was already sent ${fmtDate(o.reminder_sent_at)}.` : "" });
+    if (!data?.ok) { btn.disabled = false; btn.textContent = o.reminder_sent_at ? "Send reminder again" : "Send payment reminder"; return toast(data ? `Reminder not sent: ${data.failed}` : "Not sent"); }
     toast(`Reminder emailed to ${data.to}`);
     o.reminder_sent_at = data.sent_at;
     load(); openOrder(o.id);
@@ -434,7 +436,7 @@ async function openOrder(id) {
     $("#notify-row").hidden = !shipped; // the shipping email is only for Shipped
     const det = detectCarrier(num);
     $("#carrier-hint").textContent = !num ? "" : fld("carrier").value ? "" : det ? `Looks like ${CARRIER_NAMES[det]}.` : "Couldn't tell the carrier from this number. Pick one above.";
-    $("#save-order").textContent = shipped && fld("notify").checked && num ? "Save & email customer" : "Save changes";
+    $("#save-order").textContent = shipped && fld("notify").checked && num ? "Save & preview email" : "Save changes";
   };
   fld("status").addEventListener("change", () => { syncShip(); if (fld("status").value === "shipped") fld("tracking_number").focus(); });
   ["input", "change"].forEach(ev => form.addEventListener(ev, e => { if (e.target.name !== "status") syncShip(); }));
@@ -451,7 +453,9 @@ async function openOrder(id) {
     const shipped = f.status === "shipped", notify = shipped && f.notify === "on" && !!num;
     if (shipped && !num && !confirm("Mark as Shipped without a tracking number? No shipping email will be sent.")) return;
     if (notify && !o.email) { toast("This order has no customer email, so no shipping email can be sent."); }
-    const patch = { status: f.status, tracking_number: num || null, carrier: num ? (f.carrier || detectCarrier(num) || "other") : null, admin_notes: f.admin_notes || null };
+    const postage = Profit.cents(f.postage);
+    if (Number.isNaN(postage)) { toast("Postage should be a dollar amount, e.g. 4.75"); return fld("postage").focus(); }
+    const patch = { ...("postage" in f ? { postage_cents: postage } : {}), status: f.status, tracking_number: num || null, carrier: num ? (f.carrier || detectCarrier(num) || "other") : null, admin_notes: f.admin_notes || null };
     if ((shipped || f.status === "complete") && !o.shipped_at) patch.shipped_at = new Date().toISOString();
     if (f.status !== "complete") patch.completed_at = null;
     else if (!o.completed_at) patch.completed_at = new Date().toISOString();
@@ -476,11 +480,10 @@ async function openOrder(id) {
     if (error) { if (uploaded.length) await sb.storage.from("shipped-photos").remove(uploaded); btn.disabled = false; syncShip(); return toast(error.message); }
     if (shipRemoved.length) await sb.storage.from("shipped-photos").remove(shipRemoved);
     if (notify && o.email) {
-      btn.textContent = "Sending email…";
-      const { data, error: mailErr } = await sb.functions.invoke("send-shipped-email", { body: { order_id: o.id } });
-      let msg = null;
-      if (mailErr) { msg = "unknown error"; try { msg = (await mailErr.context.json()).error || msg; } catch {} }
-      toast(msg ? `Saved, but the shipping email failed: ${msg}` : `Saved. Tracking${data.photos ? ` and ${data.photos} photo${data.photos === 1 ? "" : "s"}` : ""} emailed to ${data.to}`);
+      btn.textContent = "Opening email preview…";
+      const data = await reviewEmail("send-shipped-email", { order_id: o.id }, { cancel: "Don't send now",
+        note: `The order is saved as Shipped. ${o.shipped_email_at ? `A shipping email was already sent ${fmtDate(o.shipped_email_at)}.` : "To send this later, open the order and save it again."}` });
+      toast(!data ? "Saved. The shipping email was not sent." : data.failed ? `Saved, but the shipping email failed: ${data.failed}` : `Saved. Tracking${data.photos ? ` and ${data.photos} photo${data.photos === 1 ? "" : "s"}` : ""} emailed to ${data.to}`);
     } else toast("Saved");
     closePanel(); load();
   });
@@ -800,7 +803,7 @@ async function openManualForm({ etsy = false } = {}) {
       items: ls.map((l, i) => ({ product_id: l.product_id, racquet: l.racquet || null, qty: l.qty, unit_price_cents: l.price, strings: l.strings, grip_brand: l.grip_brand, grip: l.grip, finish: l.finish, photo: blobs[i] ? { type: "image/jpeg" } : undefined })),
       discount_cents: discount, shipping_cents: shipping, paid,
       ...(paid ? { payment_method: f.payment_method, sold_on: f.sold_on === today ? "today" : f.sold_on } : {}),
-      store_id: f.store_id || null, notes: f.notes, send_receipt: !etsy && paid && shipIt && !!f.send_receipt,
+      store_id: f.store_id || null, notes: f.notes, send_receipt: false, // the confirmation is previewed below, after the order exists
       ...(etsy ? { channel: "etsy", external_order_id: etsyNo } : {}),
     } });
     let msg = data?.error;
@@ -812,7 +815,13 @@ async function openManualForm({ etsy = false } = {}) {
       const { error: upErr } = await sb.storage.from("racquet-photos").uploadToSignedUrl(u.path, u.token, blobs[u.index], { contentType: "image/jpeg" });
       if (upErr) failed++;
     }
-    toast(`${data.order_number} created${data.receipt ? ", receipt sent" : ""}${failed ? `, but ${failed} photo${failed === 1 ? "" : "s"} didn't upload` : ""}`);
+    let receipt = "";
+    if (!etsy && paid && shipIt && f.send_receipt) {
+      btn.textContent = "Opening email preview…";
+      const sent = await reviewEmail("create-manual-order", { action: "receipt", order_id: data.order_id }, { note: `${data.order_number} is created. This is their order confirmation, and this is the only time it's offered.` });
+      receipt = !sent ? ", confirmation not sent" : sent.failed ? `, but the confirmation wasn't sent: ${sent.failed}` : ", confirmation sent";
+    }
+    toast(`${data.order_number} created${receipt}${failed ? `, but ${failed} photo${failed === 1 ? "" : "s"} didn't upload` : ""}`);
     await load(); openOrder(data.order_id);
   });
   $("#panel").classList.add("open"); $("#overlay").classList.add("open"); $("#panel").setAttribute("aria-hidden", "false");
@@ -820,6 +829,7 @@ async function openManualForm({ etsy = false } = {}) {
 
 // ---- Abandoned checkouts (2026-12-11): saved by the checkout-draft function once someone types their email at checkout ----
 let drafts = [];
+const UNPAID_DAYS = 14; // keep the same as the send-checkout-reminder function
 async function loadDrafts() {
   const { data, error } = await sb.from("checkout_drafts").select("*").is("dismissed_at", null).gt("item_count", 0).order("updated_at", { ascending: false }).limit(200);
   if (error) { $("#ab-rows").innerHTML = `<tr class="empty-row"><td colspan="6">${esc(error.message)}</td></tr>`; return; }
@@ -828,6 +838,10 @@ async function loadDrafts() {
   const since = list.reduce((m, d) => d.created_at < m ? d.created_at : m, new Date().toISOString());
   const { data: os } = list.length ? await sb.from("orders").select("email, created_at").gte("created_at", since).not("email", "is", null) : { data: [] };
   drafts = list.filter(d => !(os || []).some(o => o.email.toLowerCase() === d.email && o.created_at >= d.created_at));
+  // Someone with an unpaid order gets that order's payment reminder (right price and code), not this one (2026-12-26).
+  const { data: unpaid } = drafts.length ? await sb.from("orders").select("id, order_number, email").eq("status", "pending_payment").eq("is_manual", false)
+    .gte("created_at", new Date(Date.now() - UNPAID_DAYS * 864e5).toISOString()).not("email", "is", null).order("created_at", { ascending: false }) : { data: [] };
+  const unpaidOf = d => (unpaid || []).find(o => o.email.toLowerCase() === d.email);
   let names = {};
   try { names = Object.fromEntries((await loadCatalog()).products.map(p => [p.id, p.name])); } catch {}
   $("#ab-count").textContent = drafts.length ? `(${drafts.length})` : "";
@@ -836,28 +850,26 @@ async function loadDrafts() {
       <td data-label="Customer">${esc(d.name || "—")}<br><a href="mailto:${esc(d.email)}" style="font-size:.85rem">${esc(d.email)}</a>${d.phone ? `<br><span class="muted" style="font-size:.85rem">${esc(d.phone)}</span>` : ""}</td>
       <td data-label="Cart">${(d.items || []).map(l => `<div><strong>${esc(names[l.id] || "Racquet")}</strong>${l.opts?.racquet ? `: ${esc(l.opts.racquet)}` : ""} × ${l.qty}
         <div class="muted" style="font-size:.8rem">Strings: ${esc(showOpt(l.opts?.strings))} · Grip: ${l.opts?.grip_brand ? `${esc(showOpt(l.opts.grip_brand))}, ` : ""}${esc(showOpt(l.opts?.grip))}</div></div>`).join("")}</td>
-      <td data-label="Value">${usd(d.value_cents)}</td>
+      <td data-label="Value">${usd(d.value_cents)}${d.country || d.discount_code ? `<div class="muted" style="font-size:.8rem">${[countryName(d.country), d.discount_code].filter(Boolean).map(esc).join(" · ")}</div>` : ""}</td>
       <td data-label="Reminder">${d.unsubscribed_at ? `<span class="badge cancelled">Unsubscribed</span>`
         : d.reminded_at ? `Sent ${fmtDate(d.reminded_at)}${d.reminder_count > 1 ? ` (${d.reminder_count} times)` : ""}` : `<span class="muted">Not sent</span>`}</td>
       <td><div class="row" style="gap:.4rem;flex-wrap:wrap;justify-content:flex-end">
-        ${d.unsubscribed_at ? "" : `<button type="button" class="btn btn-sm btn-green" data-act="remind">${d.reminded_at ? "Send again" : "Send reminder"}</button>`}
+        ${unpaidOf(d) ? `<button type="button" class="btn btn-sm btn-green" data-act="order" data-order="${unpaidOf(d).id}">Open MT-${unpaidOf(d).order_number}</button>` : d.unsubscribed_at ? "" : `<button type="button" class="btn btn-sm btn-green" data-act="remind">${d.reminded_at ? "Send again" : "Send reminder"}</button>`}
         <button type="button" class="btn btn-sm btn-ghost" data-act="dismiss" title="Hide this one from the list">Dismiss</button></div></td>
     </tr>`).join("") : `<tr class="empty-row"><td colspan="6">No abandoned checkouts right now.</td></tr>`;
 }
 async function onDraftClick(e) {
   const btn = e.target.closest("[data-act]"); if (!btn) return;
   const d = drafts.find(x => x.id === btn.closest("tr").dataset.id); if (!d) return;
+  if (btn.dataset.act === "order") return openOrder(btn.dataset.order);
   if (btn.dataset.act === "dismiss") {
     const { error } = await sb.from("checkout_drafts").update({ dismissed_at: new Date().toISOString() }).eq("id", d.id);
     if (error) return toast(error.message);
     toast("Hidden from the list"); return loadDrafts();
   }
-  if (!confirm(`Email ${d.email} a reminder with their saved cart and a "Finish my order" link?${d.reminded_at ? `\n\nYou already sent one on ${fmtDate(d.reminded_at)}.` : ""}`)) return;
-  btn.disabled = true; btn.textContent = "Sending…";
-  const { data, error } = await sb.functions.invoke("send-checkout-reminder", { body: { draft_id: d.id } });
-  let msg = data?.error;
-  if (error && !msg) { try { msg = (await error.context.json()).error; } catch { msg = error.message; } }
-  if (msg) { toast(msg); return loadDrafts(); }
+  btn.disabled = true; btn.textContent = "Opening preview…";
+  const data = await reviewEmail("send-checkout-reminder", { draft_id: d.id }, { note: d.reminded_at ? `You already sent one on ${fmtDate(d.reminded_at)}.` : "" });
+  if (!data?.ok) { toast(data ? data.failed : "Not sent"); return loadDrafts(); }
   toast(`Reminder sent to ${data.to}`); loadDrafts();
 }
 

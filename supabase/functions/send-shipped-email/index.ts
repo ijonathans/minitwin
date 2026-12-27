@@ -50,6 +50,11 @@ Deno.serve(async (req) => {
   }
   const m = shipped(order, items ?? [], siteOrigins()[0], { carrierName: c?.name, trackUrl, photoCids: attachments.map((x) => x.content_id) });
 
+  // Preview (2026-12-26): Admin shows the exact email first; nothing is sent or recorded. Photos are put straight into the page.
+  if (body?.preview === true) {
+    const html = attachments.reduce((t, x) => t.replaceAll(`cid:${x.content_id}`, `data:${x.content_type};base64,${x.content}`), m.html);
+    return json({ preview: true, to: order.email, from, subject: m.subject, html }, 200, h);
+  }
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },

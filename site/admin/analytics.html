@@ -42,6 +42,32 @@
 
 <main><div class="container">
   <h1>Analytics</h1>
+
+  <section id="profit" aria-labelledby="pf-title">
+    <div class="toolbar" style="margin-bottom:.75rem">
+      <h2 id="pf-title" style="margin:0">Profit</h2>
+      <div class="filters" id="pf-range" style="margin:0">
+        <button class="chip" data-r="this" aria-pressed="true">This year</button>
+        <button class="chip" data-r="last" aria-pressed="false">Last year</button>
+        <button class="chip" data-r="all" aria-pressed="false">All time</button>
+      </div>
+    </div>
+    <div class="an-grid">
+      <div class="card-box"><div class="pf-top"><b id="pf-profit">–</b><span id="pf-sub"></span></div>
+        <div class="list-rows pf-rows" id="pf-rows"></div>
+        <form class="pf-form" id="pf-cost"><label for="pf-per">Materials per mini ($)</label><input id="pf-per" inputmode="decimal" autocomplete="off"><button class="btn btn-sm btn-ghost">Save</button></form>
+        <p class="muted pf-note">Stripe and Etsy fees are estimates from their standard rates. Your time isn't counted. Changing the materials cost updates every year shown here.</p></div>
+      <div class="card-box"><h2>Costs still missing <span class="muted" id="pf-miss-n"></span></h2>
+        <p class="muted pf-note" style="margin-top:0">Your real profit is lower until these are filled in. Postage is what you paid for the label; for a gift, it's materials + postage.</p>
+        <div id="pf-missing"></div></div>
+      <div class="card-box"><h2>Other expenses <span class="muted" id="pf-exp-n"></span></h2>
+        <form class="pf-form pf-add" id="pf-add"><input name="spent_on" type="date" required aria-label="Date"><input name="what" maxlength="120" placeholder="e.g. Filament, mailers, ads" required aria-label="What it was"><input name="amount" inputmode="decimal" placeholder="$" required autocomplete="off" aria-label="Amount in dollars"><button class="btn btn-sm btn-green">Add</button></form>
+        <p class="muted pf-note" style="margin-top:0">Don't add materials here if they're already in the cost per mini, or they count twice.</p>
+        <div class="list-rows pf-exp" id="pf-expenses"></div></div>
+    </div>
+  </section>
+
+  <h2>Visitors and sales</h2>
   <div class="toolbar">
     <div class="filters" id="range" style="margin:0">
       <button class="chip" data-h="24" aria-pressed="false">Last 24 hours</button>
@@ -96,6 +122,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../js/supabase-client.js"></script>
 <script src="admin.js"></script>
+<script src="2026-12-26-profit.js"></script>
 <script>
 const PAID = ["paid", "printing", "shipped", "complete"];
 const MAX_ROWS = 20000;
@@ -257,7 +284,70 @@ function draw() {
   $("#devices").innerHTML = listHTML([...dev, ...shops].map(([k, n]) => [k, `${n} visitor${n === 1 ? "" : "s"}`]));
 }
 
+// ---- Profit (2026-12-26): numbers come from 2026-12-26-profit.js ----
+let pfKey = "this";
+async function loadProfit() {
+  const key = pfKey; let p;
+  try { p = await Profit.load(key); } catch (e) { $("#pf-sub").textContent = `Couldn't load: ${e.message}`; return; }
+  if (key !== pfKey) return; // another range was picked meanwhile
+  const t = p.t, m = Profit.money, s = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  $("#pf-profit").textContent = m(t.profit);
+  $("#pf-sub").textContent = `${key === "this" ? `${p.label} so far` : p.label}${t.revenue ? ` · ${Math.round(t.profit / t.revenue * 100)}% of revenue` : ""}${t.missing.length ? ` · before ${s(t.missing.length, "missing cost")}` : ""}`;
+  $("#pf-rows").innerHTML = [
+    [`Revenue (${s(t.orders, "paid order")}, ${s(t.minis, "mini")})`, t.revenue, 1],
+    [`Materials, ${usd(p.perMini)} × ${t.minis}`, -t.materials, 1],
+    ["Stripe fees (estimate)", -t.stripe, 1], ["Etsy fees (estimate)", -t.etsy, t.etsy], ["Postage", -t.postage, 1],
+    ["Influencer commissions", -t.commission, t.commission], [`Influencer gifts (${s(t.nGifts, "order")}, ${s(t.giftMinis, "mini")})`, -t.gifts, t.nGifts],
+    ["Other expenses", -t.expenses, 1],
+  ].filter(r => r[2]).map(([k, v]) => `<div><span>${esc(k)}</span><span>${m(v)}</span></div>`).join("")
+    + `<div class="pf-total"><span>Profit</span><span>${m(t.profit)}</span></div>${t.refunds ? `<p class="muted pf-note">${s(t.refunds, "refunded order")}: not in revenue, but the Stripe fee and postage still count.</p>` : ""}`;
+  $("#pf-per").value = (p.perMini / 100).toFixed(2);
+  $("#pf-miss-n").textContent = t.missing.length ? `(${t.missing.length})` : "";
+  $("#pf-missing").innerHTML = t.missing.length ? t.missing.map(o => { const g = Profit.missing(o) === "gift";
+    return `<form class="pf-form pf-miss" data-id="${esc(o.id)}" data-col="${g ? "gift_cost_cents" : "postage_cents"}"><span><a href="index.html#${esc(o.id)}"><strong>MT-${esc(o.order_number)}</strong></a> ${esc(o.customer_name || "")}<br><span class="muted">${new Date(o.paid_at).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })} · ${g ? "🎁 Gift: total cost" : "Postage"}</span></span>
+      <input inputmode="decimal" placeholder="$" autocomplete="off" aria-label="${g ? "Total cost of gift" : "Postage for"} MT-${esc(o.order_number)}"><button class="btn btn-sm btn-ghost">Save</button></form>`; }).join("") : `<p>Nothing missing. 🎾</p>`;
+  $("#pf-exp-n").textContent = t.expenses ? usd(t.expenses) : "";
+  $("#pf-expenses").innerHTML = p.expenses.length ? p.expenses.map(e => `<div><span>${esc(e.what)}<br><span class="muted">${new Date(`${e.spent_on}T12:00`).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}</span></span><span>${usd(e.amount_cents)} <button type="button" class="pf-x" data-id="${esc(e.id)}" data-what="${esc(e.what)}, ${usd(e.amount_cents)}" aria-label="Delete ${esc(e.what)}">×</button></span></div>`).join("") : `<p class="muted">None in this period.</p>`;
+}
+function profitEvents() {
+  const amount = (v, min) => { const c = Profit.cents(v); if (c === null || Number.isNaN(c) || c < min) { toast("Enter a dollar amount, e.g. 4.75"); return null; } return c; };
+  $("#pf-range").addEventListener("click", e => { const r = e.target.dataset.r; if (!r) return; pfKey = r; $$("#pf-range .chip").forEach(c => c.setAttribute("aria-pressed", c === e.target)); loadProfit(); });
+  $("#pf-cost").addEventListener("submit", async e => {
+    e.preventDefault(); const c = amount($("#pf-per").value, 0); if (c === null) return;
+    const { data, error } = await sb.from("business_costs").update({ cost_per_mini_cents: c, updated_at: new Date().toISOString() }).eq("id", 1).select("id");
+    if (error || !data?.length) return toast(error?.message || "Not saved. Sign in again.");
+    toast(`Materials set to ${usd(c)} per mini`); loadProfit();
+  });
+  $("#pf-missing").addEventListener("submit", async e => {
+    e.preventDefault(); const f = e.target, c = amount($("input", f).value, 0); if (c === null) return;
+    const btn = $("button", f); btn.disabled = true;
+    const { data, error } = await sb.from("orders").update({ [f.dataset.col]: c }).eq("id", f.dataset.id).select("id");
+    if (error || !data?.length) { btn.disabled = false; return toast(error?.message || "Not saved. Sign in again."); }
+    // Keep amounts typed for other orders but not saved yet, and move to the next box.
+    const typed = Object.fromEntries($$(".pf-miss").filter(x => x !== f && $("input", x).value).map(x => [x.dataset.id, $("input", x).value]));
+    toast("Saved"); await loadProfit();
+    for (const x of $$(".pf-miss")) if (typed[x.dataset.id]) $("input", x).value = typed[x.dataset.id];
+    $(".pf-miss input")?.focus();
+  });
+  $("#pf-add").elements.spent_on.value = Profit.day(new Date());
+  $("#pf-add").addEventListener("submit", async e => {
+    e.preventDefault(); const f = e.target.elements, c = amount(f.amount.value, 1); if (c === null) return;
+    const what = f.what.value.trim(); if (!what || !f.spent_on.value) return toast("Enter a date and what it was");
+    const { error } = await sb.from("expenses").insert({ spent_on: f.spent_on.value, what, amount_cents: c });
+    if (error) return toast(error.message);
+    const y = f.spent_on.value.slice(0, 4), shown = pfKey === "all" || y === Profit.range(pfKey).label;
+    f.what.value = f.amount.value = ""; f.what.focus(); toast(shown ? "Expense added" : `Expense added to ${y}`); loadProfit();
+  });
+  $("#pf-expenses").addEventListener("click", async e => {
+    const b = e.target.closest(".pf-x"); if (!b || !confirm(`Delete this expense?\n\n${b.dataset.what}`)) return;
+    const { error } = await sb.from("expenses").delete().eq("id", b.dataset.id);
+    toast(error ? error.message : "Expense deleted"); loadProfit();
+  });
+}
+
 requireAdmin().then(() => {
+  profitEvents();
+  loadProfit().then(() => { if (location.hash === "#profit") $("#profit").scrollIntoView(); });
   $("#range").addEventListener("click", e => {
     const h = Number(e.target.dataset.h); if (!h) return;
     hours = h; $$("#range .chip").forEach(c => c.setAttribute("aria-pressed", c === e.target)); load();
@@ -266,7 +356,7 @@ requireAdmin().then(() => {
     const c = e.target.dataset.c; if (!c) return;
     cartView = c; $$("#cart-filter .chip").forEach(x => x.setAttribute("aria-pressed", x === e.target)); draw();
   });
-  $("#refresh").addEventListener("click", load);
+  $("#refresh").addEventListener("click", () => { load(); loadProfit(); });
   load();
 });
 </script>

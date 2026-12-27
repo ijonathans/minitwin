@@ -42,6 +42,25 @@ Deno.serve(async (req) => {
   let b: any;
   try { b = await req.json(); } catch { return json({ error: "Invalid JSON" }, 400, h); }
 
+  // { action: "receipt", order_id, preview? } (2026-12-26): the order confirmation for a manual order that already exists.
+  // Admin creates the order first, shows this email, and sends it only after a click.
+  if (b?.action === "receipt") {
+    const { data: o } = await db.from("orders").select("*").eq("id", b?.order_id ?? "").eq("is_manual", true).maybeSingle();
+    if (!o) return json({ error: "Order not found." }, 404, h);
+    if (!o.email || !o.shipping_address || !o.paid_at || o.channel === "etsy") return json({ error: "The confirmation is only for paid manual orders that ship and have an email." }, 400, h);
+    const key = env("RESEND_API_KEY"), from = env("FROM_EMAIL"), adminTo = env("ADMIN_EMAIL");
+    if (!key || !from) return json({ error: "Email isn't set up (Resend)." }, 500, h);
+    const { data: its } = await db.from("order_items").select("*").eq("order_id", o.id).order("id");
+    const m = orderConfirmation(o, its ?? [], env("SITE_URL").split(",")[0].trim().replace(/\/$/, ""));
+    if (b.preview === true) return json({ preview: true, to: o.email, from, subject: m.subject, html: m.html }, 200, h);
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to: [o.email], subject: m.subject, html: m.html, text: m.text, reply_to: adminTo || undefined }),
+    });
+    if (!r.ok) { console.error("resend", r.status, await r.text()); return json({ error: "The email couldn't be sent. Try again." }, 502, h); }
+    return json({ ok: true, to: o.email }, 200, h);
+  }
+
   // Customer
   const name = s(b?.customer?.name, 100), email = s(b?.customer?.email, 254).toLowerCase();
   const digits = s(b?.customer?.phone, 30).replace(/\D/g, "");

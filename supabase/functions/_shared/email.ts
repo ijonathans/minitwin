@@ -146,24 +146,26 @@ MINI TWIN | ${host(site)}`;
   return { subject: "Your MINI TWIN order has shipped", html: layout({ site, preheader: `Tracking ${order.tracking_number}${o.carrierName ? ` (${o.carrierName})` : ""}. Your twin is on its way.`, body }), text };
 }
 
-export function paymentReminder(order: any, items: any[], site: string, payUrl: string) {
-  const first = firstName(order.customer_name);
-  const count = items.reduce((n, i) => n + (Number(i.qty) || 1), 0), many = count > 1;
-  // Discount line only on orders that used a code. The total already includes it.
-  const off = order.discount_code && order.discount_cents > 0 ? order.discount_cents : 0;
-  const pct = off && order.subtotal_cents ? Math.round((off / order.subtotal_cents) * 100) : 0;
-  const saved = `${many ? `Your ${count} Mini Twins are` : "Your Mini Twin is"} saved exactly as you picked ${many ? "them" : "it"}. We'll start making ${many ? "them" : "it"} as soon as you finish your order.`;
+// One design for both cart reminders (2026-12-26): the payment reminder (they clicked pay) and the abandoned checkout reminder (they left before that).
+// total: null = we don't know where it ships, so the email shows the price of the twins and says shipping comes at checkout.
+type Reminder = { name?: string | null; items: any[]; code?: string | null; off: number; pct: number; total: number | null; twins: number; shipping: number; ships: boolean; url: string; unsubscribeUrl?: string };
+function cartReminder(o: Reminder, site: string) {
+  const first = firstName(o.name);
+  const count = o.items.reduce((n, i) => n + (Number(i.qty) || 1), 0), many = count > 1;
+  const it = many ? "them" : "it";
+  const saved = `${many ? `Your ${count} Mini Twins are` : "Your Mini Twin is"} saved exactly as you picked ${it}. We'll start making ${it} as soon as you finish your order.`;
   const points = [
     ["Made for you.", "Handmade one at a time to match your racquet, strings and grip."],
-    ...(order.shipping_address ? [["Ships in 5–7 business days.", "You get tracking by email."]] : []),
+    ...(o.ships ? [["Ships in 5–7 business days.", "You get tracking by email."]] : []),
     ["Free remake.", "If it arrives damaged or wrong, tell us within 5 days and we'll make it again."],
   ];
   const ask = "Is something holding you back, or do you want to change a color? Just reply to this email.";
+  const sum = o.total === null ? ["Price", usd(o.twins), " + shipping, shown at checkout"] : ["Total", usd(o.total), o.shipping ? " incl. shipping" : " · free shipping"];
   const body = `${h1(many ? "Your twins are waiting" : "Your twin is waiting")}
     ${p(first ? `Hi ${esc(first)},` : "Hi there,")}
     ${p(saved)}
-    ${box(`${itemsTable(items)}${off ? `<div style="padding-top:10px;color:${C.green}">Code <strong>${esc(order.discount_code)}</strong> is applied: you save <strong>${usd(off)}</strong></div>` : ""}<div style="padding-top:${off ? 4 : 10}px;font-weight:bold;font-size:17px;color:${C.green}">Total ${usd(order.total_cents)}<span style="font-weight:normal;font-size:15px;color:${C.soft}">${order.shipping_cents ? " incl. shipping" : " · free shipping"}</span></div>
-      ${button(payUrl, "Finish my order")}<div style="margin-top:-10px;font-size:13px;color:${C.soft}">Secure payment by Stripe</div>`)}
+    ${box(`${itemsTable(o.items)}${o.off ? `<div style="padding-top:10px;color:${C.green}">Code <strong>${esc(o.code)}</strong> is applied: you save <strong>${usd(o.off)}</strong></div>` : ""}<div style="padding-top:${o.off ? 4 : 10}px;font-weight:bold;font-size:17px;color:${C.green}">${sum[0]} ${sum[1]}<span style="font-weight:normal;font-size:15px;color:${C.soft}">${sum[2]}</span></div>
+      ${button(o.url, "Finish my order")}<div style="margin-top:-10px;font-size:13px;color:${C.soft}">Secure payment by Stripe</div>`)}
     ${points.map(([t, d]) => p(`<strong style="color:${C.green}">${t}</strong> ${d}`, "margin-bottom:8px;")).join("")}
     ${p(ask, "margin-top:18px;")}
     ${sign}`;
@@ -171,19 +173,27 @@ export function paymentReminder(order: any, items: any[], site: string, payUrl: 
 
 ${saved}
 
-${itemsText(items)}
-${off ? `Code ${order.discount_code} is applied: you save ${usd(off)}\n` : ""}Total ${usd(order.total_cents)}${order.shipping_cents ? " incl. shipping" : ", free shipping"}
+${itemsText(o.items)}
+${o.off ? `Code ${o.code} is applied: you save ${usd(o.off)}\n` : ""}${sum[0]} ${sum[1]}${sum[2].replace(" · ", ", ")}
 
-Finish my order: ${payUrl}
+Finish my order: ${o.url}
 
 ${points.map(([t, d]) => `- ${t} ${d}`).join("\n")}
 
 ${ask}
 
-${signText(site)}`;
-  const it = many ? "Mini Twins are" : "Mini Twin is";
-  return { subject: pct ? `Your ${it} saved, with ${pct}% off` : `Your ${it} saved and ready`,
-    html: layout({ site, preheader: `${off ? `${usd(off)} off is already applied. ` : ""}Finish your order and we'll start making ${many ? "them" : "it"}.`, body }), text };
+${signText(site)}${o.unsubscribeUrl ? `\n\nYou're getting this because you started a checkout at ${host(site)}. Unsubscribe: ${o.unsubscribeUrl}` : ""}`;
+  const subj = many ? "Mini Twins are" : "Mini Twin is";
+  return { subject: o.pct ? `Your ${subj} saved, with ${o.pct}% off` : `Your ${subj} saved and ready`,
+    html: layout({ site, preheader: `${o.off ? `${usd(o.off)} off is already applied. ` : ""}Finish your order and we'll start making ${it}.`, body,
+      footerNote: o.unsubscribeUrl ? `You're getting this because you started a checkout at ${esc(host(site))}. <a href="${o.unsubscribeUrl}" style="color:${C.soft}">Unsubscribe</a><br>Questions? Just reply to this email.` : undefined }), text };
+}
+
+// Admin → Orders → an unpaid order → Send payment reminder.
+export function paymentReminder(order: any, items: any[], site: string, payUrl: string) {
+  const off = order.discount_code && order.discount_cents > 0 ? order.discount_cents : 0; // the total already includes it
+  return cartReminder({ name: order.customer_name, items, code: order.discount_code, off, pct: off && order.subtotal_cents ? Math.round((off / order.subtotal_cents) * 100) : 0,
+    total: order.total_cents, twins: order.subtotal_cents - off, shipping: order.shipping_cents, ships: !!order.shipping_address, url: payUrl }, site);
 }
 
 export function reviewRequest(order: any, site: string, reviewUrl: string) {
@@ -235,35 +245,12 @@ ${signText(site)}`;
 
 // Abandoned checkout reminder (2026-12-11): sent by hand from Admin → Orders → Abandoned checkouts.
 // The shopper typed their email at checkout but didn't pay. Marketing-style, so it carries an unsubscribe link.
-export function checkoutReminder(d: { name?: string | null; items: any[]; subtotalCents: number; shippingCents: number; freeLeftCents: number },
+// Admin → Orders → Abandoned checkouts → Send reminder. shippingCents: null = country not known.
+export function checkoutReminder(d: { name?: string | null; items: any[]; subtotalCents: number; shippingCents: number | null; code?: string | null; percent?: number; discountCents?: number },
                                  site: string, restoreUrl: string, unsubscribeUrl: string) {
-  const first = firstName(d.name), total = d.subtotalCents + d.shippingCents;
-  const ship = d.shippingCents ? `${usd(d.shippingCents)} shipping` : "free shipping";
-  const nudge = d.shippingCents && d.freeLeftCents > 0 ? `Add ${usd(d.freeLeftCents)} more, like a second racquet for your doubles partner, and shipping is free.` : "";
-  const body = `${h1("You left something at checkout")}
-    ${p(first ? `Hi ${esc(first)},` : "Hi there,")}
-    ${p("You were one step away from your mini racquet. Your cart is saved just as you set it up:")}
-    ${box(`${itemsTable(d.items, { prices: true })}<div style="padding-top:10px;font-weight:bold;color:${C.green}">Total ${usd(total)}<span style="font-weight:normal;color:${C.soft}"> · ${ship}</span></div>
-      ${button(restoreUrl, "Finish my order")}`)}
-    ${nudge ? p(nudge, `font-size:14px;color:${C.soft}`) : ""}
-    ${p("Each one is handmade to match the racquet you picked, with your strings and grip. Want to change something or have a question? Just reply to this email.")}
-    ${sign}`;
-  const text = `${first ? `Hi ${first},` : "Hi there,"}
-
-You were one step away from your mini racquet. Your cart is saved just as you set it up:
-${itemsText(d.items, true)}
-Total ${usd(total)} (${ship})
-
-Finish my order: ${restoreUrl}
-${nudge ? `\n${nudge}\n` : ""}
-Each one is handmade to match the racquet you picked, with your strings and grip. Want to change something or have a question? Just reply to this email.
-
-${signText(site)}
-
-You're getting this because you started a checkout at ${host(site)}. Unsubscribe: ${unsubscribeUrl}`;
-  return { subject: "You left something at checkout - Mini Twin", text,
-    html: layout({ site, preheader: "Your cart is saved. Finish your order whenever you're ready.", body,
-      footerNote: `You're getting this because you started a checkout at ${esc(host(site))}. <a href="${unsubscribeUrl}" style="color:${C.soft}">Unsubscribe</a><br>Questions? Just reply to this email.` }) };
+  const off = d.code && d.discountCents ? d.discountCents : 0, twins = d.subtotalCents - off;
+  return cartReminder({ name: d.name, items: d.items, code: d.code, off, pct: off ? d.percent ?? 0 : 0, total: d.shippingCents === null ? null : twins + d.shippingCents, twins,
+    shipping: d.shippingCents ?? 0, ships: true, url: restoreUrl, unsubscribeUrl }, site);
 }
 
 // ---------- emails to you (admin) ----------

@@ -133,6 +133,7 @@ async function applyCode(raw, quiet = false) {
     if (error) { try { msg = (await error.context.json()).error || msg; } catch {} throw new Error(msg); }
     discount = { code: data.code, percent: data.percent, min_qty: data.min_qty || null, expires_at: data.expires_at || null };
     try { localStorage.setItem(CODE_KEY, data.code); } catch {}
+    queueDraft();
     input.value = data.code; input.readOnly = true;
     btn.textContent = "Remove";
   } catch (e) {
@@ -160,14 +161,14 @@ function removeCode() {
   input.value = ""; input.readOnly = false;
   document.getElementById("code-btn").textContent = "Apply";
   document.getElementById("code-status").textContent = "";
-  renderSummary();
+  renderSummary(); queueDraft();
 }
 
 // ---- Saved checkouts (2026-12-11) ----
 // Once a valid email is typed, save the cart + contact so Admin → Orders → Abandoned checkouts can send a reminder if they don't pay.
 // Skipped on your own devices (the same "don't track me" flag Admin sets for Analytics).
 const DRAFT_KEY = "minitwin-draft";
-let draftSig = "", draftTimer = null;
+let draftSig = "", draftTimer = null, countryPicked = false; // countryPicked: they chose it, so it isn't just the default US
 function saveDraft() {
   const form = document.getElementById("checkout-form"); if (!form || !sb || !Cart.items.length) return;
   try { if (localStorage.getItem("minitwin-notrack")) return; } catch { return; }
@@ -175,7 +176,9 @@ function saveDraft() {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return;
   let token = null, vid = null;
   try { token = localStorage.getItem(DRAFT_KEY); vid = localStorage.getItem("minitwin-vid"); } catch {}
-  const body = { action: "save", email, name: form.elements.name.value.trim(), phone: form.elements.phone.value.trim(), items: Cart.items, visitor_id: vid };
+  // Country and code go along so the reminder email shows their real total (2026-12-26). The default US only counts once they typed an address.
+  const c = form.elements.country.value, country = c && (c !== "US" || countryPicked || form.elements.line1.value.trim()) ? c : null;
+  const body = { action: "save", country, discount_code: discount?.code || savedCode() || null, email, name: form.elements.name.value.trim(), phone: form.elements.phone.value.trim(), items: Cart.items, visitor_id: vid };
   const sig = JSON.stringify(body); if (sig === draftSig) return; draftSig = sig;
   sb.functions.invoke("checkout-draft", { body: { ...body, token } })
     .then(({ data }) => { if (data?.token) try { localStorage.setItem(DRAFT_KEY, data.token); } catch {} }, () => {});
@@ -191,6 +194,11 @@ async function restoreDraft(form) {
   try { localStorage.setItem(DRAFT_KEY, token); } catch {}
   if (data.items.length && !Cart.items.length) { Cart.items = data.items; Cart.save(); }
   for (const k of ["email", "name", "phone"]) if (data[k] && !form.elements[k].value) form.elements[k].value = data[k];
+  if (ShipRules.open().includes(data.country) && !form.elements.line1.value) { countryPicked = true; form.elements.country.value = data.country; applyCountry(form); }
+  if (data.discount_code && !savedCode()) {
+    try { localStorage.setItem(CODE_KEY, data.discount_code); } catch {}
+    applyCode(data.discount_code, true);
+  }
   toast("Welcome back! Your cart is ready.");
 }
 
@@ -216,8 +224,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!CONTACT_FIELDS.includes(e.target.name)) return;
     try { sessionStorage.setItem(CONTACT_KEY, JSON.stringify(Object.fromEntries(CONTACT_FIELDS.map(k => [k, form.elements[k].value])))); } catch {}
   });
-  form.elements.country.addEventListener("change", () => { showError(form); applyCountry(form); });
-  form.addEventListener("change", e => { if (["email", "name", "phone"].includes(e.target.name)) saveDraft(); });
+  form.elements.country.addEventListener("change", () => { countryPicked = true; showError(form); applyCountry(form); });
+  form.addEventListener("change", e => { if (["email", "name", "phone", "country", "line1"].includes(e.target.name)) saveDraft(); });
   restoreDraft(form).then(saveDraft);
 
   document.getElementById("checkout-form").addEventListener("submit", async e => {
