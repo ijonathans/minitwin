@@ -1,4 +1,4 @@
-// POST { items: [{ product_id, racquet?, strings, grip, grip_brand?, finish, qty, photo?: { type } }], notes?,
+// POST { items: [{ product_id, racquet?, strings, grip, grip_brand?, finish, qty, photos?: [{ type }] (up to 5; the older page sends photo?: { type }) }], notes?,
 //        (racquet = which racquet the customer wants made mini, free text, asked for on the Order page)
 //        (strings / grip / grip_brand may be "Other: <text>" when the customer typed their own)
 //        (grip must be a color for every brand, or one listed for that grip_brand (product_options.brand), or "Other: <text>")
@@ -13,13 +13,13 @@
 // Creates a pending order (prices from the DB, never from the browser), signed photo upload slots,
 // and a Stripe Checkout Session. When `customer` is sent, the contact + shipping details are saved on the
 // order before payment and pre-filled on Stripe's page (via a Stripe Customer).
-// Returns { url, order_number, uploads: [{ index, path, token }] }.
+// Returns { url, order_number, uploads: [{ index, photo, path, token }] }   (index = item, photo = which of its photos, both from 0).
 import { admin, cors, hybridStrings, json, siteOrigins, stripe } from "../_shared/util.ts";
 import "../_shared/2026-12-25-ship-rules.js";
 
 const ShipRules = (globalThis as any).ShipRules;
 
-const MAX_LINES = 20, MAX_QTY = 20;
+const MAX_LINES = 20, MAX_QTY = 20, MAX_PHOTOS = 5;
 const PHOTO_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif" };
 const SHIP_COUNTRIES = (Deno.env.get("SHIP_COUNTRIES") ?? "US").split(",").map((s) => s.trim().toUpperCase());
 const US_STATES = new Set(("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ " +
@@ -155,12 +155,14 @@ Deno.serve(async (req) => {
     const qty = Number(it?.qty);
     if (!p || !s || !g || !f || gb === undefined || !Number.isInteger(qty) || qty < 1 || qty > MAX_QTY)
       return json({ error: `Item ${i + 1} is no longer available. Please refresh your cart.` }, 400, h);
-    const photoExt = it?.photo ? PHOTO_TYPES[it.photo.type] : undefined;
-    if (it?.photo && !photoExt) return json({ error: "Photo must be JPG, PNG, WEBP or HEIC." }, 400, h);
-    if (p.requires_photo && !photoExt) return json({ error: `Please add a racquet photo for "${p.name}".` }, 400, h);
+    const sentPhotos: any[] = Array.isArray(it?.photos) ? it.photos : it?.photo ? [it.photo] : [];
+    if (sentPhotos.length > MAX_PHOTOS) return json({ error: `You can add up to ${MAX_PHOTOS} photos for each racquet.` }, 400, h);
+    const photoExts = sentPhotos.map((x: any) => PHOTO_TYPES[x?.type]);
+    if (photoExts.some((x) => !x)) return json({ error: "Photos must be JPG, PNG, WEBP or HEIC." }, 400, h);
+    if (p.requires_photo && !photoExts.length) return json({ error: `Please add a racquet photo for "${p.name}".` }, 400, h);
     const racquet = cleanRacquet(it?.racquet);
     // (The order page asks for the racquet; older carts without one still go through and can be sorted out from the notes/photo.)
-    lines.push({ p, racquet, strings: s.label, grip: g.label, grip_brand: gb?.label ?? null, finish: f.label, qty, unit: p.price_cents + f.extra_cents, photoExt });
+    lines.push({ p, racquet, strings: s.label, grip: g.label, grip_brand: gb?.label ?? null, finish: f.label, qty, unit: p.price_cents + f.extra_cents, photoExts });
   }
 
   // Minimum twins for promo codes (checked against the validated cart).
@@ -199,19 +201,20 @@ Deno.serve(async (req) => {
   const rows = lines.map((l, i) => ({
     order_id: order.id, product_id: l.p.id, product_name: l.racquet ? `${l.p.name}: ${l.racquet}` : l.p.name, racquet: l.racquet || null, strings: l.strings, grip: l.grip, grip_brand: l.grip_brand, finish: l.finish,
     unit_price_cents: l.unit, qty: l.qty,
-    photo_path: l.photoExt ? `orders/${order.id}/item-${i + 1}.${l.photoExt}` : null,
+    // First photo in photo_path (as before), the rest in extra_photos (2026-12-27).
+    photo_path: l.photoExts.length ? `orders/${order.id}/item-${i + 1}.${l.photoExts[0]}` : null,
+    extra_photos: l.photoExts.slice(1).map((ext: string, n: number) => `orders/${order.id}/item-${i + 1}-${n + 2}.${ext}`),
   }));
   const { error: iErr } = await db.from("order_items").insert(rows);
   if (iErr) { await db.from("orders").delete().eq("id", order.id); return json({ error: "Could not save items" }, 500, h); }
 
   // 3) Signed upload slots for photos (guest uploads straight to the private bucket, only to this path)
-  const uploads: any[] = [];
-  for (const [i, r] of rows.entries()) {
-    if (!r.photo_path) continue;
-    const { data: up, error } = await db.storage.from("racquet-photos").createSignedUploadUrl(r.photo_path);
-    if (error || !up) { await db.from("orders").delete().eq("id", order.id); return json({ error: "Photo upload unavailable" }, 500, h); }
-    uploads.push({ index: i, path: up.path, token: up.token });
-  }
+  //    A slot that can't be made is skipped: a photo problem never stops a sale, and Admin shows the photo as not uploaded.
+  const uploads = (await Promise.all(rows.flatMap((r, index) => [r.photo_path, ...r.extra_photos].filter(Boolean).map(async (path, photo) => {
+    const { data: up, error } = await db.storage.from("racquet-photos").createSignedUploadUrl(path as string);
+    if (error || !up) { console.error("photo slot failed", path, error); return null; }
+    return { index, photo, path: up.path, token: up.token };
+  })))).filter(Boolean);
 
   const origin = siteOrigins().includes(req.headers.get("origin") ?? "") ? req.headers.get("origin")! : siteOrigins()[0];
   const label = `MT-${order.order_number}`;

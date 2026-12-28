@@ -78,6 +78,9 @@ const ORDER_SELECT = "*, order_items(*), store:stores(id, name, slug, kind), tha
 const one = v => Array.isArray(v) ? v[0] : v;
 const codeState = c => !c ? null : c.used_at ? "used" : c.expires_at && new Date(c.expires_at) < new Date() ? "expired" : "unused";
 
+// A racquet's customer photos: the first one, then up to 4 more (2026-12-27).
+const itemPhotos = i => [i.photo_path, ...(i.extra_photos || [])].filter(Boolean);
+
 async function load() {
   // To do = paid + printing, plus manual orders not paid yet (a friend told you they want one; 2026-12-10).
   let q = sb.from("orders").select(ORDER_SELECT);
@@ -125,7 +128,7 @@ function draw() {
   const list = visible();
   $("#rows").innerHTML = list.length ? list.map(o => `
     <tr class="clickable" data-id="${o.id}" tabindex="0">
-      <td data-label="Order"><strong>MT-${o.order_number}</strong>${o.order_items.some(i => i.photo_path) ? ' <span class="muted" style="font-size:.8rem">· photo</span>' : ""}${o.admin_photos?.length ? ` <span class="muted" style="font-size:.8rem" title="Private order photos">· 📷 ${o.admin_photos.length}</span>` : ""}${o.is_gift ? `<span class="src-badge gift" title="Free order for an influencer">🎁 Gifted${influencers[o.influencer_id] ? ` · ${esc(handleOf(influencers[o.influencer_id]))}` : ""}</span>` : ""}${o.channel === "etsy" ? `<span class="src-badge" style="background:#fde3d6;color:#9a3b12" title="Etsy order">Etsy${o.external_order_id ? ` #${esc(o.external_order_id)}` : ""}</span>` : o.is_manual ? `<span class="src-badge" title="Entered by hand (offline sale)">Manual${o.status === "pending_payment" ? " · Not paid" : o.payment_method ? ` · ${esc(o.payment_method)}` : ""}</span>` : ""}${o.affiliate_id ? `<span class="src-badge" title="Used this influencer's code">${esc(handleOf(influencers[o.affiliate_id]) || "Influencer code")}</span>` : ""}${o.store ? `<span class="src-badge" title="${o.is_manual ? "Sold through this shop" : o.store.kind === "influencer" ? "Ordered through this influencer's link" : "Ordered through this shop's QR code"}">${esc(o.store.kind === "influencer" ? handleOf(o.store) || o.store.name : o.store.name)}</span>` : ""}${o.discount_code ? `<span class="src-badge" title="Used a thank-you code">−${usd(o.discount_cents)}</span>` : ""}</td>
+      <td data-label="Order"><strong>MT-${o.order_number}</strong>${(n => n ? ` <span class="muted" style="font-size:.8rem">· ${n > 1 ? `${n} photos` : "photo"}</span>` : "")(o.order_items.flatMap(itemPhotos).length)}${o.admin_photos?.length ? ` <span class="muted" style="font-size:.8rem" title="Private order photos">· 📷 ${o.admin_photos.length}</span>` : ""}${o.is_gift ? `<span class="src-badge gift" title="Free order for an influencer">🎁 Gifted${influencers[o.influencer_id] ? ` · ${esc(handleOf(influencers[o.influencer_id]))}` : ""}</span>` : ""}${o.channel === "etsy" ? `<span class="src-badge" style="background:#fde3d6;color:#9a3b12" title="Etsy order">Etsy${o.external_order_id ? ` #${esc(o.external_order_id)}` : ""}</span>` : o.is_manual ? `<span class="src-badge" title="Entered by hand (offline sale)">Manual${o.status === "pending_payment" ? " · Not paid" : o.payment_method ? ` · ${esc(o.payment_method)}` : ""}</span>` : ""}${o.affiliate_id ? `<span class="src-badge" title="Used this influencer's code">${esc(handleOf(influencers[o.affiliate_id]) || "Influencer code")}</span>` : ""}${o.store ? `<span class="src-badge" title="${o.is_manual ? "Sold through this shop" : o.store.kind === "influencer" ? "Ordered through this influencer's link" : "Ordered through this shop's QR code"}">${esc(o.store.kind === "influencer" ? handleOf(o.store) || o.store.name : o.store.name)}</span>` : ""}${o.discount_code ? `<span class="src-badge" title="Used a thank-you code">−${usd(o.discount_cents)}</span>` : ""}</td>
       <td data-label="Date">${fmtDate(o.paid_at || o.created_at)}</td>
       <td data-label="Customer">${esc(o.customer_name || "—")}<br><span class="muted" style="font-size:.8rem">${esc(o.email || "")}</span></td>
       <td data-label="Items">${o.order_items.reduce((n, i) => n + i.qty, 0)}</td>
@@ -149,7 +152,7 @@ async function openOrder(id) {
   if (!o) return toast("Order not found");
   history.replaceState(null, "", `#${id}`);
   const a = o.shipping_address || {};
-  const paths = o.order_items.map(i => i.photo_path).filter(Boolean);
+  const paths = o.order_items.flatMap(itemPhotos);
   const signed = paths.length ? (await sb.storage.from("racquet-photos").createSignedUrls(paths, 3600)).data || [] : [];
   const urlFor = p => signed.find(s => s.path === p)?.signedUrl;
 
@@ -184,9 +187,9 @@ async function openOrder(id) {
     <div><h3>Items</h3>${o.order_items.map(i => `
       <div class="item-row"><div><strong>${esc(i.product_name)}</strong> × ${i.qty}
         <div class="meta">Strings: ${esc(showOpt(i.strings))} · Grip: ${i.grip_brand ? `${esc(showOpt(i.grip_brand))}, ` : ""}${esc(showOpt(i.grip))}${i.finish && i.finish !== "Standard" ? ` · ${esc(i.finish)}` : ""}</div>
-        ${i.photo_path ? (urlFor(i.photo_path)
-          ? `<div class="photo-thumb"><a href="${urlFor(i.photo_path)}" target="_blank" rel="noopener"><img src="${urlFor(i.photo_path)}" alt="Customer racquet photo"></a></div>`
-          : `<div class="meta">Photo not uploaded</div>`) : ""}
+        ${(ps => { const ok = ps.filter(urlFor), lost = ps.length - ok.length;
+          return (ok.length ? `<div class="photo-thumb">${ok.map((p, n) => `<a href="${esc(urlFor(p))}" target="_blank" rel="noopener"><img src="${esc(urlFor(p))}" alt="Customer racquet photo ${n + 1}"></a>`).join("")}</div>` : "")
+            + (lost ? `<div class="meta">${ps.length === 1 ? "Photo not uploaded" : `${lost} of ${ps.length} photos not uploaded`}. Ask the customer to send ${lost === 1 ? "it" : "them"} by email.</div>` : ""); })(itemPhotos(i))}
       </div><div>${usd(i.unit_price_cents * i.qty)}</div></div>`).join("")}
       ${o.is_gift ? `<div class="item-row"><div>Gifted (no charge) <span class="muted" style="font-size:.85rem">· retail value ${usd(o.subtotal_cents)}</span></div><div>−${usd(o.discount_cents)}</div></div>` : ""}
       ${o.discount_cents && o.is_manual && !o.discount_code ? `<div class="item-row"><div>Discount</div><div>−${usd(o.discount_cents)}</div></div>` : ""}

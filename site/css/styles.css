@@ -877,3 +877,21 @@ body.lb-open { overflow: hidden; }
 .proof-grid:not(.is-one) blockquote span { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .proof-grid:not(.is-one) figcaption { font-size: .88rem; }
 @media (max-width: 480px) { .proof-grid:not(.is-one) .proof-card { grid-template-columns: 104px minmax(0, 1fr); gap: .9rem; padding: .75rem; } .proof-grid:not(.is-one) blockquote { font-size: .95rem; } }
+
+/* Checkout photos, up to 5 per racquet (2026-12-27) */
+#photo-fields { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.ph-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; min-width: 0; }
+.ph-title { font-weight: 500; }
+.ph-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: .6rem; width: 100%; max-width: 560px; }
+.ph-tile, .ph-add { position: relative; aspect-ratio: 1; border-radius: 12px; }
+.ph-tile { background: #fff; border: 1px solid var(--line, #d9d2c3); }
+.ph-tile img { width: 100%; height: 100%; object-fit: cover; border-radius: 11px; display: block; }
+.ph-wait { position: absolute; inset: 0; display: grid; place-items: center; padding: .4rem; font-size: .75rem; text-align: center; overflow: hidden; overflow-wrap: anywhere; }
+.ph-x { position: absolute; top: -8px; right: -8px; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--chalk); background: var(--green); color: var(--chalk); font: 600 1rem/1 var(--sans); padding: 0; cursor: pointer; }
+.ph-x::after { content: ""; position: absolute; inset: -9px; } /* 44px tap area */
+.form .ph-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; border: 1.5px dashed var(--green); font-size: .85rem; font-weight: 600; text-align: center; cursor: pointer; background: transparent; }
+.ph-add span { font-size: 1.5rem; line-height: 1; }
+.ph-add:hover { background: rgba(24,62,44,.06); }
+.ph-add:focus-within { outline: 2px solid var(--green); outline-offset: 2px; }
+.form .ph-add input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; opacity: 0; cursor: pointer; padding: 0; }
+.ph-box .notice:empty { display: none; }

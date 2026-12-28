@@ -42,7 +42,7 @@ table.tbl { width: 100%; border-collapse: collapse; }
 .panel h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; opacity: .7; margin-bottom: .4rem; font-family: var(--sans); }
 .item-row { display: grid; grid-template-columns: 1fr auto; gap: .25rem .75rem; padding: .6rem 0; border-bottom: 1px solid var(--chalk-2); }
 .item-row .meta { font-size: .85rem; opacity: .75; }
-.photo-thumb { margin-top: .4rem; }
+.photo-thumb { margin-top: .4rem; display: flex; flex-wrap: wrap; gap: .5rem; }
 .photo-thumb img { width: 140px; height: 140px; object-fit: cover; border-radius: 8px; border: 1px solid var(--chalk-2); }
 .login-box { max-width: 380px; margin: 8vh auto; background: #fff; border: 1px solid var(--chalk-2); border-radius: var(--radius); padding: 2rem; }
 .login-box img { height: 48px; margin: 0 auto 1rem; }

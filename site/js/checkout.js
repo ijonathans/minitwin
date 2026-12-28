@@ -1,11 +1,12 @@
 // Checkout: collects notes + reference photos (optional unless a product needs one), creates the order server-side, then redirects to Stripe.
-const MAX_PHOTO_MB = 10;
+const MAX_PHOTO_MB = 10, MAX_PHOTOS = 5; // per racquet; the server checks 5 too (create-checkout)
 const EXT_TYPES = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif" };
-const photos = new Map(); // cart line key -> File
+const photos = new Map(); // cart line key -> [{ name, size, time, busy, blob, type, url }]
 let discount = null; // { code, percent, min_qty, expires_at } once the server accepts a code
 // A promo code with a minimum only counts while the cart has enough twins.
 const discountActive = () => discount && (!discount.min_qty || Cart.count() >= discount.min_qty) ? discount : null;
-const fileType = f => f.type || EXT_TYPES[(f.name.split(".").pop() || "").toLowerCase()] || "";
+// "" when it isn't a photo type we take
+const fileType = f => Object.values(EXT_TYPES).includes(f.type) ? f.type : EXT_TYPES[(f.name.split(".").pop() || "").toLowerCase()] || "";
 // Contact + shipping details. Kept in sessionStorage (this tab only) so a buyer who goes back from Stripe doesn't retype them.
 const CONTACT_FIELDS = ["country", "email", "phone", "name", "line1", "line2", "city", "state", "region", "postal_code"];
 const CONTACT_KEY = "minitwin-contact";
@@ -102,24 +103,96 @@ function renderPhotoFields() {
   if (keys === photoKeys) return; // don't wipe chosen files on unrelated cart changes
   photoKeys = keys;
   wrap.innerHTML = need.map((l, i) => {
-    const p = PRODUCTS.find(x => x.id === l.id), f = photos.get(l.key);
-    const required = Cart.needsPhoto(l);
-    return `<label>${required ? "Racquet photo" : "Reference photo (optional)"}${need.length > 1 ? ` #${i + 1}` : ""}: ${escHTML(l.opts.racquet || p?.name || "")} <span class="muted">(${Cart.describe(l.opts)})</span>
-      <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" data-key="${escHTML(l.key)}">
+    const p = PRODUCTS.find(x => x.id === l.id), required = Cart.needsPhoto(l);
+    return `<div class="ph-box" data-key="${escHTML(l.key)}" role="group" aria-label="Photos of ${escHTML(l.opts.racquet || p?.name || "your racquet")}">
+      <div class="ph-title">${required ? "Racquet photos" : "Reference photos (optional)"}${need.length > 1 ? ` #${i + 1}` : ""}: ${escHTML(l.opts.racquet || p?.name || "")} <span class="muted">(${Cart.describe(l.opts)})</span></div>
+      <div class="ph-grid"><label class="ph-add"><input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple><span aria-hidden="true">+</span><b></b></label></div>
       ${l.qty > 1 ? `<span class="line-warn">Qty ${l.qty}: we'll make ${l.qty} identical minis of this racquet.</span>` : ""}
-      <span class="notice" data-status="${escHTML(l.key)}">${f ? `Selected: ${escHTML(f.name)}` : `${required ? "Show the full racquet" : "Any clear picture of the racquet helps, even one saved from Google or a store page"} so we can match the paint job. JPG, PNG or HEIC, up to ${MAX_PHOTO_MB} MB.`}</span></label>`;
+      <span class="notice" aria-live="polite"></span>
+      <span class="ph-help notice">${required ? "Show the full racquet" : "Any clear pictures of the racquet help, even ones saved from Google or a store page"}, so we can match the paint job. Up to ${MAX_PHOTOS} photos, JPG, PNG or HEIC.</span></div>`;
   }).join("");
+  wrap.querySelectorAll(".ph-box").forEach(drawPhotos);
 }
 
+// ---- Photos (2026-12-27): up to 5 per racquet, shrunk on the customer's device before uploading ----
+function drawPhotos(box) {
+  const list = photos.get(box.dataset.key) || [], n = list.length;
+  // The Add button stays the same element: replacing it while the photo picker is open would lose what they pick.
+  const add = box.querySelector(".ph-add");
+  box.querySelectorAll(".ph-tile").forEach(t => t.remove());
+  add.hidden = n >= MAX_PHOTOS; add.querySelector("b").textContent = n ? "Add more" : "Add photos";
+  add.insertAdjacentHTML("beforebegin", list.map((p, i) => `<div class="ph-tile">${p.busy ? `<span class="ph-wait">Adding…</span>`
+      : p.url ? `<img src="${p.url}" alt="Photo ${i + 1}">` : `<span class="ph-wait">${escHTML(p.name)}</span>`}
+      <button type="button" class="ph-x" data-i="${i}" aria-label="Remove photo ${i + 1}">×</button></div>`).join(""));
+  box.querySelector(".notice").textContent = n ? `${n} of ${MAX_PHOTOS} photos` : "";
+}
+const redrawPhotos = key => { const box = document.querySelector(`.ph-box[data-key="${CSS.escape(key)}"]`); if (box) drawPhotos(box); };
+
+// Long side at most 2000 px, saved as JPEG (enough to match colors and lettering). If this browser can't read the photo
+// (some HEIC files), the original is sent as it is.
+async function shrinkPhoto(file) {
+  const type = fileType(file), src = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = src; await img.decode(); // <img> also applies the phone's rotation
+    const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    const out = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85)); c.width = c.height = 0;
+    if (out && (out.size < file.size || k < 1)) return { blob: out, type: "image/jpeg", url: URL.createObjectURL(out) };
+    return { blob: file, type, url: URL.createObjectURL(file) };
+  } catch { return { blob: file, type, url: null }; }
+  finally { URL.revokeObjectURL(src); }
+}
+let photoWork = Promise.resolve(); // one photo at a time, so phones don't run out of memory
+function addPhotos(key, files) {
+  const list = photos.get(key) || [], same = (p, f) => p.name === f.name && p.size === f.size && p.time === f.lastModified;
+  let left = 0;
+  for (const f of files) {
+    if (list.some(p => same(p, f))) continue;
+    if (!fileType(f)) { toast("Please choose JPG, PNG, WEBP or HEIC photos"); continue; }
+    if (list.length >= MAX_PHOTOS) { left++; continue; }
+    const p = { name: f.name, size: f.size, time: f.lastModified, busy: true };
+    list.push(p);
+    photoWork = photoWork.then(async () => {
+      if (!list.includes(p)) return; // removed meanwhile
+      Object.assign(p, await shrinkPhoto(f), { busy: false });
+      if (p.blob.size > MAX_PHOTO_MB * 1024 * 1024) { list.splice(list.indexOf(p), 1); toast(`${p.name} is over ${MAX_PHOTO_MB} MB. Please pick a smaller photo.`); }
+      redrawPhotos(key);
+    });
+  }
+  photos.set(key, list); redrawPhotos(key);
+  if (left) toast(`Up to ${MAX_PHOTOS} photos for each racquet. ${left} not added.`);
+}
 document.addEventListener("change", e => {
   const input = e.target.closest("#photo-fields input[type=file]"); if (!input) return;
-  const f = input.files[0], status = document.querySelector(`[data-status="${CSS.escape(input.dataset.key)}"]`);
-  if (!f) { photos.delete(input.dataset.key); return; }
-  if (!fileType(f)) { input.value = ""; toast("Please choose a JPG, PNG, WEBP or HEIC photo"); return; }
-  if (f.size > MAX_PHOTO_MB * 1024 * 1024) { input.value = ""; toast(`Photo must be under ${MAX_PHOTO_MB} MB`); return; }
-  photos.set(input.dataset.key, f);
-  status.textContent = `Selected: ${f.name}`;
+  const files = [...input.files]; input.value = ""; // so the same photo can be picked again after removing it
+  addPhotos(input.closest(".ph-box").dataset.key, files);
 });
+document.addEventListener("click", e => {
+  const x = e.target.closest("#photo-fields .ph-x"); if (!x) return;
+  const box = x.closest(".ph-box"), [p] = photos.get(box.dataset.key).splice(Number(x.dataset.i), 1);
+  if (p?.url) URL.revokeObjectURL(p.url);
+  drawPhotos(box); box.querySelector(".ph-add input")?.focus();
+});
+// Two tries each, 40 seconds per try. A photo that still fails is skipped: the customer can always go on to pay,
+// and Admin shows it as not uploaded.
+async function uploadPhotos(uploads, sets, onStep) {
+  const queue = [...uploads]; let done = 0; onStep(0, uploads.length);
+  const worker = async () => {
+    for (let u; (u = queue.shift());) {
+      const p = sets[u.index]?.[u.photo ?? 0];
+      for (let t = 0; p && t < 2; t++) {
+        try {
+          const { error } = await Promise.race([sb.storage.from("racquet-photos").uploadToSignedUrl(u.path, u.token, p.blob, { contentType: p.type }),
+            new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 40000))]);
+          if (!error || /exists/i.test(error.message || "")) break;
+        } catch {}
+      }
+      onStep(++done, uploads.length);
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+}
 
 // Thank-you codes: checked live with the server; only marked used once payment succeeds.
 async function applyCode(raw, quiet = false) {
@@ -237,22 +310,22 @@ document.addEventListener("DOMContentLoaded", () => {
     const { customer, field, error: contactError } = readContact(e.target);
     if (contactError) return showError(e.target, field, contactError);
     showError(e.target);
-    const missing = Cart.items.find(l => Cart.needsPhoto(l) && !photos.get(l.key));
+    const missing = Cart.items.find(l => Cart.needsPhoto(l) && !photos.get(l.key)?.length);
     if (missing) {
       toast("Please add a photo of your racquet");
-      document.querySelector(`#photo-fields input[data-key="${CSS.escape(missing.key)}"]`)?.focus();
+      document.querySelector(`.ph-box[data-key="${CSS.escape(missing.key)}"] input`)?.focus();
       return;
     }
 
     Track.send("pay_click");
-    const lines = [...Cart.items];
-    const items = lines.map(l => {
-      const f = photos.get(l.key);
-      return { product_id: l.id, racquet: l.opts.racquet || null, strings: l.opts.strings, grip_brand: l.opts.grip_brand || null, grip: l.opts.grip, finish: l.opts.finish, qty: l.qty,
-               photo: f ? { type: fileType(f) } : undefined };
-    });
     const label = btn.textContent;
     btn.disabled = true; btn.textContent = "Preparing secure checkout...";
+    await photoWork; // photos still being shrunk
+    const lines = [...Cart.items], sets = lines.map(l => [...(photos.get(l.key) || [])]);
+    const items = lines.map((l, i) => {
+      return { product_id: l.id, racquet: l.opts.racquet || null, strings: l.opts.strings, grip_brand: l.opts.grip_brand || null, grip: l.opts.grip, finish: l.opts.finish, qty: l.qty,
+               photos: sets[i].length ? sets[i].map(p => ({ type: p.type })) : undefined };
+    });
     try {
       const { data, error } = await sb.functions.invoke("create-checkout", {
         body: { items, customer, notes: new FormData(e.target).get("notes") || null,
@@ -263,12 +336,7 @@ document.addEventListener("DOMContentLoaded", () => {
         try { msg = (await error.context.json()).error || msg; } catch {}
         throw new Error(msg);
       }
-      for (const u of data.uploads || []) {
-        btn.textContent = "Uploading your photo...";
-        const f = photos.get(lines[u.index].key);
-        const { error: upErr } = await sb.storage.from("racquet-photos").uploadToSignedUrl(u.path, u.token, f, { contentType: fileType(f) });
-        if (upErr) throw new Error("Photo upload failed. Please try again.");
-      }
+      if (data.uploads?.length) await uploadPhotos(data.uploads, sets, (n, all) => { btn.textContent = all > 1 ? `Uploading photos, ${n} of ${all}...` : "Uploading your photo..."; });
       btn.textContent = "Redirecting to Stripe...";
       try { localStorage.removeItem(DRAFT_KEY); } catch {} // a later checkout starts a fresh saved checkout
       location.href = data.url;
