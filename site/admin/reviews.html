@@ -26,7 +26,7 @@
   <h2 style="margin-top:0">Add a post or review</h2>
   <form class="form card-box" id="add-post" novalidate>
     <div class="form-2">
-      <label>Type<select name="kind"><option value="instagram">Instagram post or Reel</option><option value="review">Customer review</option><option value="custom_order">Custom order (your photo of a customer's twin)</option></select></label>
+      <label>Type<select name="kind"><option value="instagram">Instagram post or Reel</option><option value="instagram_story">Instagram Story</option><option value="review">Customer review</option><option value="custom_order">Custom order (your photo of a customer's twin)</option></select></label>
       <label>Name or @handle<input name="author" maxlength="80" placeholder="e.g. @sam.tennis or Sam L."></label>
       <label>Stars (optional)<select name="rating"><option value="">No stars</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option></select></label>
     </div>
@@ -37,6 +37,7 @@
       <label>Video (optional, MP4, up to 50 MB)<input name="video" type="file" accept="video/mp4,.mp4"></label>
     </div>
     <p class="notice"><strong>Adding a Reel?</strong> Upload the MP4 and paste the Reel's link. The video plays in the Gallery, with "View on Instagram" under it. No photo? A frame from the video becomes the cover.</p>
+    <p class="notice" id="story-note" hidden><strong>Adding a Story?</strong> Upload the file you downloaded: an MP4 under Video, or a picture under Photos. Leave the link empty, because a Story's link stops working after 24 hours. You can link to their profile or a Highlight instead.</p>
     <p class="notice">Only post photos and words you have permission to use. For Instagram, ask the person first or repost from your own account.</p>
     <button class="btn btn-green" id="add-btn">Add to Gallery</button>
   </form>
@@ -156,7 +157,7 @@ function draw() {
           : `<label class="btn btn-sm btn-ghost pa-replace">Add video<input type="file" accept="video/mp4,.mp4" hidden data-act="video"></label>`}</div>
       <div class="pa-fields">
         ${p.order_id ? `<div class="pa-from" style="grid-column:1/-1;font-size:.88rem">${p.active ? "" : `<span class="badge pending-review">New, waiting for approval</span> `}Sent by the customer from order ${p.order ? `<a href="index.html#${p.order.id}">MT-${p.order.order_number}</a>` : "(deleted order)"} · ${fmtDate(p.created_at)}${p.active ? "" : " · tick Visible and save to show it on the site"}</div>` : ""}
-        <label class="fld">Type<select name="kind"><option value="instagram" ${p.kind === "instagram" ? "selected" : ""}>Instagram</option><option value="review" ${p.kind === "review" ? "selected" : ""}>Review</option><option value="custom_order" ${p.kind === "custom_order" ? "selected" : ""}>Custom order</option></select></label>
+        <label class="fld">Type<select name="kind"><option value="instagram" ${p.kind === "instagram" ? "selected" : ""}>Instagram</option><option value="instagram_story" ${p.kind === "instagram_story" ? "selected" : ""}>Instagram Story</option><option value="review" ${p.kind === "review" ? "selected" : ""}>Review</option><option value="custom_order" ${p.kind === "custom_order" ? "selected" : ""}>Custom order</option></select></label>
         <label class="fld">Name or @handle<input name="author" maxlength="80" value="${esc(p.author || "")}"></label>
         <label class="fld">Stars<select name="rating"><option value="">None</option>${[5, 4, 3, 2, 1].map(n => `<option ${p.rating === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
         <label class="fld">Order<input name="sort" type="number" inputmode="numeric" value="${p.sort}"></label>
@@ -204,6 +205,9 @@ async function saveAll() {
 }
 
 requireAdmin().then(() => {
+  const storyNote = () => { $("#story-note").hidden = $("#add-post").elements.kind.value !== "instagram_story"; };
+  $("#add-post").elements.kind.addEventListener("change", storyNote);
+  $("#add-post").addEventListener("reset", () => setTimeout(storyNote));
   $("#add-post").addEventListener("submit", async e => {
     e.preventDefault();
     const f = e.target, files = [...f.elements.photo.files], file = files[0], video = f.elements.video.files[0];

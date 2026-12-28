@@ -6,7 +6,7 @@
   const strip = document.getElementById("oncourt-strip");
   const limit = Number(grid.dataset.limit) || 60;
   const https = u => (/^https:\/\//.test(u || "") ? u : null);
-  const KIND_LABEL = { instagram: "Instagram", review: "Review", custom_order: "Custom order" };
+  const KIND_LABEL = { instagram: "Instagram", instagram_story: "Instagram Story", review: "Review", custom_order: "Custom order" };
   const stars = n => (n ? `<div class="stars" role="img" aria-label="${n} out of 5 stars">${"★".repeat(n)}${"☆".repeat(5 - n)}</div>` : "");
 
   // A post can have several photos (2026-12-12): 1 = the photo as before; 2–4+ = a collage on the card ("+N" on the last tile),
@@ -30,13 +30,13 @@
   const postHTML = (p, idx) => {
     const link = https(p.link);
     posts[idx] = p;
-    return `<article class="post">
+    return `<article class="post${p.kind === "instagram_story" ? " is-story" : ""}">
       ${photosHTML(p, idx)}
       <div class="post-body">
         ${p.kind === "custom_order" ? "" : stars(p.rating)}
         ${p.body ? `<p class="post-text">${p.kind === "custom_order" ? escH(p.body) : `“${escH(p.body)}”`}</p>` : ""}
         <div class="post-meta"><span class="post-author">${escH(p.author || "")}</span><span class="post-kind">${KIND_LABEL[p.kind] || "Review"}</span></div>
-        ${link ? `<a class="post-link" href="${escH(link)}" target="_blank" rel="noopener">${p.kind === "instagram" ? "View on Instagram" : "Read more"} ↗</a>` : ""}
+        ${link ? `<a class="post-link" href="${escH(link)}" target="_blank" rel="noopener">${/^instagram/.test(p.kind) ? "View on Instagram" : "Read more"} ↗</a>` : ""}
       </div>
     </article>`;
   };

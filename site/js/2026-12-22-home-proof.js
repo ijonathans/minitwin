@@ -9,7 +9,7 @@
   const tidy = t => t.replace(/[\s\u2800\u3164\u200b]+/g, " ").trim(); // Instagram captions come with invisible blank characters
   const stars = n => (n ? `<div class="stars" role="img" aria-label="${n} out of 5 stars">${"★".repeat(n)}${"☆".repeat(5 - n)}</div>` : "");
   sb.from("community_posts").select("id, kind, author, body, rating, link, images, image_url")
-    .eq("active", true).in("kind", ["instagram", "review"]).not("body", "is", null)
+    .eq("active", true).in("kind", ["instagram", "instagram_story", "review"]).not("body", "is", null)
     .order("sort").order("created_at", { ascending: false }).limit(3)
     .then(({ data }) => {
       const posts = (data || []).filter(p => (p.body || "").trim());
@@ -22,7 +22,7 @@
           ${ph.length ? `<div class="proof-photos n${ph.length}">${ph.map((u, i) => `<img src="${escH(u)}" alt="${escH(`Photo shared by ${p.author || "a customer"}${ph.length > 1 ? `, ${i + 1} of ${ph.length}` : ""}`)}" loading="lazy" decoding="async">`).join("")}</div>` : ""}
           <div class="proof-text">${p.kind === "review" ? stars(p.rating) : ""}
             <blockquote><span>“${escH(tidy(p.body))}”</span></blockquote>
-            <figcaption><strong>${escH(p.author || "MINI TWIN customer")}</strong>${link ? ` · <a href="${escH(link)}" target="_blank" rel="noopener">${p.kind === "instagram" ? "See it on Instagram" : "Read more"} ↗</a>` : ""}</figcaption></div>
+            <figcaption><strong>${escH(p.author || "MINI TWIN customer")}</strong>${link ? ` · <a href="${escH(link)}" target="_blank" rel="noopener">${/^instagram/.test(p.kind) ? "See it on Instagram" : "Read more"} ↗</a>` : ""}</figcaption></div>
         </figure>`;
       }).join("");
       sec.hidden = false;

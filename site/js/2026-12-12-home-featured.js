@@ -6,7 +6,7 @@
   if (!wrap || typeof sb === "undefined" || !sb) return;
   const https = u => (/^https:\/\//.test(u || "") ? u : null);
   const photosOf = p => (p.images && p.images.length ? p.images : [p.image_url]).filter(https);
-  const KIND = { instagram: "Instagram", review: "Review", custom_order: "Custom order" };
+  const KIND = { instagram: "Instagram", instagram_story: "Instagram Story", review: "Review", custom_order: "Custom order" };
   const altOf = p => p.kind === "custom_order" ? `MINI TWIN keychains made for ${p.author || "a customer"}` : p.author ? `Photo shared by ${p.author}` : "Customer photo of a MINI TWIN";
   const stars = n => (n ? `<div class="stars" role="img" aria-label="${n} out of 5 stars">${"★".repeat(n)}${"☆".repeat(5 - n)}</div>` : "");
 
@@ -65,7 +65,7 @@
       ${p.body ? `<p class="pm-text">${p.kind === "custom_order" ? escH(p.body) : `“${escH(p.body)}”`}</p>` : ""}
       ${p.author ? `<p class="pm-author">${escH(p.author)}</p>` : ""}
       <div class="pm-links">
-        ${link ? `<a class="btn btn-sm btn-ghost" href="${escH(link)}" target="_blank" rel="noopener">${p.kind === "instagram" ? "View on Instagram" : "Read more"} ↗</a>` : ""}
+        ${link ? `<a class="btn btn-sm btn-ghost" href="${escH(link)}" target="_blank" rel="noopener">${/^instagram/.test(p.kind) ? "View on Instagram" : "Read more"} ↗</a>` : ""}
         <a class="btn btn-sm" href="order.html">Design your mini twin</a>
         <a class="btn-link" href="gallery.html">See the gallery →</a>
       </div>`;
