@@ -1,5 +1,6 @@
 // Home "Meet the twins" (2026-12-12). In Admin → Reviews & Instagram a Gallery post can be put in Spot 1–4.
 // A featured post replaces that spot's default photo; tapping it opens a window with all its photos, stars, caption and link.
+// A post with a video shows a play button; tapping it plays the video in that window (2026-12-28).
 // Spots with no featured post keep the default photos in index.html.
 (() => {
   const wrap = document.querySelector(".twin-gallery");
@@ -11,8 +12,10 @@
   const stars = n => (n ? `<div class="stars" role="img" aria-label="${n} out of 5 stars">${"★".repeat(n)}${"☆".repeat(5 - n)}</div>` : "");
 
   // The tile shows the photo picked in Admin (featured_image) if it's still one of the post's photos, else the cover.
+  // What the window shows, in order: the video first (if any), then the photos. A lone photo next to a video is just its cover.
+  const slidesOf = p => { const ph = photosOf(p), v = https(p.video_url); return v ? [{ video: v, poster: ph[0] }, ...(ph.length > 1 ? ph.map(u => ({ img: u })) : [])] : ph.map(u => ({ img: u })); };
   const homeIndex = p => Math.max(0, photosOf(p).indexOf(p.featured_image));
-  sb.from("community_posts").select("id, kind, author, body, rating, link, images, image_url, featured_slot, featured_image")
+  sb.from("community_posts").select("id, kind, author, body, rating, link, images, image_url, video_url, featured_slot, featured_image")
     .eq("active", true).not("featured_slot", "is", null).order("featured_slot").order("sort")
     .then(({ data }) => {
       for (const p of data || []) {
@@ -20,8 +23,9 @@
         if (!ph.length || !slot || slot.dataset.featured) continue; // one post per spot
         const tile = document.createElement("button");
         tile.type = "button"; tile.className = "twin-tile"; tile.dataset.featured = "1";
-        tile.setAttribute("aria-label", `${p.author ? `${p.author}: ` : ""}${KIND[p.kind] || "Post"}. Open photos and details`);
+        tile.setAttribute("aria-label", `${p.author ? `${p.author}: ` : ""}${KIND[p.kind] || "Post"}. ${https(p.video_url) ? "Play video" : "Open photos and details"}`);
         tile.innerHTML = `<img src="${escH(ph[homeIndex(p)])}" alt="${escH(altOf(p))}" loading="lazy" decoding="async">
+          ${https(p.video_url) ? `<span class="twin-play" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>` : ""}
           ${ph.length > 1 ? `<span class="post-count" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>${ph.length}</span>` : ""}
           ${p.author || p.rating ? `<span class="twin-tile-label" aria-hidden="true">${p.rating ? `<span class="twin-tile-stars">${"★".repeat(p.rating)}</span>` : ""}${p.author ? `<span>${escH(p.author)}</span>` : ""}</span>` : ""}`;
         tile.addEventListener("click", () => openPost(p));
@@ -30,14 +34,14 @@
     });
 
   // ---- Post window: photos on the left (arrows, swipe, ← →), the review on the right (below on phones) ----
-  let dlg, st = { ph: [], i: 0, p: null };
+  let dlg, st = { list: [], i: 0, p: null };
   function build() {
     dlg = document.createElement("dialog");
     dlg.className = "post-modal"; dlg.setAttribute("aria-label", "Post");
     dlg.innerHTML = `<div class="pm-card">
         <button type="button" class="pm-close" aria-label="Close">×</button>
         <div class="pm-media">
-          <img alt="">
+          <img alt=""><video playsinline controls preload="none" hidden></video>
           <button type="button" class="pm-nav pm-prev" aria-label="Previous photo">‹</button>
           <button type="button" class="pm-nav pm-next" aria-label="Next photo">›</button>
           <span class="pm-count"></span>
@@ -49,15 +53,17 @@
     dlg.querySelector(".pm-prev").onclick = () => show(st.i - 1);
     dlg.querySelector(".pm-next").onclick = () => show(st.i + 1);
     dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
-    dlg.addEventListener("keydown", e => { if (e.key === "ArrowLeft") show(st.i - 1); if (e.key === "ArrowRight") show(st.i + 1); });
+    dlg.addEventListener("keydown", e => { if (e.target.tagName === "VIDEO") return; // arrows skip inside the video
+      if (e.key === "ArrowLeft") show(st.i - 1); if (e.key === "ArrowRight") show(st.i + 1); });
     const media = dlg.querySelector(".pm-media"); let x0 = null;
-    media.addEventListener("pointerdown", e => { x0 = e.clientX; });
+    media.addEventListener("pointerdown", e => { x0 = e.target.tagName === "VIDEO" ? null : e.clientX; }); // dragging the video's time bar is not a swipe
     media.addEventListener("pointerup", e => { if (x0 === null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 40) show(st.i + (dx < 0 ? 1 : -1)); });
-    dlg.addEventListener("close", () => document.body.classList.remove("lb-open"));
+    dlg.addEventListener("close", () => { stopVideo(); document.body.classList.remove("lb-open"); });
   }
+  function stopVideo() { const v = dlg.querySelector(".pm-media video"); v.pause(); v.hidden = true; if (v.hasAttribute("src")) { v.removeAttribute("src"); v.load(); } }
   function openPost(p) {
     if (!dlg) build();
-    st = { ph: photosOf(p), i: 0, p };
+    st = { list: slidesOf(p), i: 0, p };
     const link = https(p.link);
     dlg.querySelector(".pm-info").innerHTML = `
       <span class="post-kind">${KIND[p.kind] || "Review"}</span>
@@ -69,14 +75,18 @@
         <a class="btn btn-sm" href="order.html">Design your mini twin</a>
         <a class="btn-link" href="gallery.html">See the gallery →</a>
       </div>`;
-    show(homeIndex(p)); // open on the photo they tapped
     document.body.classList.add("lb-open");
     dlg.showModal();
+    show(https(p.video_url) ? 0 : homeIndex(p)); // the video, or the photo they tapped
   }
   function show(i) {
-    const n = st.ph.length; st.i = (i + n) % n;
-    const img = dlg.querySelector(".pm-media img");
-    img.src = st.ph[st.i]; img.alt = `${altOf(st.p)}${n > 1 ? `, photo ${st.i + 1} of ${n}` : ""}`;
+    const n = st.list.length; st.i = (i + n) % n;
+    const x = st.list[st.i], img = dlg.querySelector(".pm-media img"), v = dlg.querySelector(".pm-media video");
+    stopVideo(); img.hidden = !!x.video;
+    if (x.video) {
+      v.hidden = false; v.poster = x.poster || ""; v.src = x.video; v.setAttribute("aria-label", st.p.author ? `Video shared by ${st.p.author}` : "Customer video of a MINI TWIN");
+      v.play().catch(() => {}); // if the browser says no, the controls are there
+    } else { img.src = x.img; img.alt = `${altOf(st.p)}${n > 1 ? `, ${st.i + 1} of ${n}` : ""}`; }
     dlg.querySelector(".pm-count").textContent = n > 1 ? `${st.i + 1} / ${n}` : "";
     dlg.querySelectorAll(".pm-nav").forEach(b => b.hidden = n < 2);
   }
