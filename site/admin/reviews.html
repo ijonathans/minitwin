@@ -133,14 +133,15 @@ async function load() {
   if (target) { target.scrollIntoView({ block: "center" }); target.classList.add("flash"); }
 }
 
-// Home "Meet the twins" spots (2026-12-12): which post fills Spot 1–4; empty spots keep the default photos.
+// Home "Meet the twins" spots (2026-12-12): which post fills Spot 1–10. Empty spots 1–4 keep the default photos; with a post in 5–10 the row scrolls sideways (2026-12-28).
+const SPOTS = 10, SPOT_LIST = Array.from({ length: SPOTS }, (_, i) => i + 1);
 function drawSpots() {
   const by = n => posts.find(p => p.featured_slot === n);
   $("#home-spots").innerHTML = `<strong>Home page "Meet the twins"</strong>
-    <p class="muted" style="margin:.25rem 0 .6rem;font-size:.88rem">Pick "Spot 1–4" under Home page on any post with a photo. Visitors can tap it to see all its photos and the review. Spots left empty show the default photos.</p>
-    <div class="spot-row">${[1, 2, 3, 4].map(n => { const p = by(n), ph = p ? photosOf(p) : [];
-      return `<a class="spot${p ? "" : " empty"}" ${p ? `href="#review-${p.id}"` : ""}><span class="spot-n">Spot ${n}</span>${p && ph.length ? `<img src="${esc(homePhoto(p))}" alt="">` : `<span class="spot-def">Default photo</span>`}
-        <span class="spot-who">${p ? `${esc(p.author || "Post")}${p.active ? "" : " · hidden, so the default shows"}` : ""}</span></a>`; }).join("")}</div>`;
+    <p class="muted" style="margin:.25rem 0 .6rem;font-size:.88rem">Pick a spot under Home page on any post with a photo. Visitors can tap it to see all its photos and the review. Spots 1–4 show a default photo when empty. Use Spot 5–10 for more: the row then scrolls sideways.</p>
+    <div class="spot-row">${SPOT_LIST.slice(0, Math.min(SPOTS, Math.max(4, ...posts.map(p => p.featured_slot || 0)) + 1)).map(n => { const p = by(n), ph = p ? photosOf(p) : [];
+      return `<a class="spot${p ? "" : " empty"}" ${p ? `href="#review-${p.id}"` : ""}><span class="spot-n">Spot ${n}</span>${p && ph.length ? `<img src="${esc(homePhoto(p))}" alt="">` : `<span class="spot-def">${n <= 4 ? "Default photo" : "Empty"}</span>`}
+        <span class="spot-who">${p ? `${esc(p.author || "Post")}${p.active ? "" : (n <= 4 ? " · hidden, so the default shows" : " · hidden")}` : ""}</span></a>`; }).join("")}</div>`;
 }
 
 function draw() {
@@ -161,7 +162,7 @@ function draw() {
         <label class="fld">Name or @handle<input name="author" maxlength="80" value="${esc(p.author || "")}"></label>
         <label class="fld">Stars<select name="rating"><option value="">None</option>${[5, 4, 3, 2, 1].map(n => `<option ${p.rating === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
         <label class="fld">Order<input name="sort" type="number" inputmode="numeric" value="${p.sort}"></label>
-        <label class="fld">Home page<select name="featured_slot" ${photosOf(p).length ? "" : `disabled title="Add a photo first"`}><option value="">Not on home</option>${[1, 2, 3, 4].map(n => `<option value="${n}" ${p.featured_slot === n ? "selected" : ""}>Spot ${n}</option>`).join("")}</select></label>
+        <label class="fld">Home page<select name="featured_slot" ${photosOf(p).length ? "" : `disabled title="Add a photo first"`}><option value="">Not on home</option>${SPOT_LIST.map(n => `<option value="${n}" ${p.featured_slot === n ? "selected" : ""}>Spot ${n}</option>`).join("")}</select></label>
         <label class="fld pa-body">Quote or caption<textarea name="body" rows="2" maxlength="600">${esc(p.body || "")}</textarea></label>
         <label class="fld pa-link">Link<input name="link" type="url" maxlength="300" value="${esc(p.link || "")}" placeholder="https://..."></label>
         <label class="check"><input type="checkbox" name="active" ${p.active ? "checked" : ""}> Visible</label>

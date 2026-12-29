@@ -1,6 +1,7 @@
-// Home "Meet the twins" (2026-12-12). In Admin → Reviews & Instagram a Gallery post can be put in Spot 1–4.
+// Home "Meet the twins" (2026-12-12). In Admin → Reviews & Instagram a Gallery post can be put in Spot 1–10.
 // A featured post replaces that spot's default photo; tapping it opens a window with all its photos, stars, caption and link.
 // A post with a video shows a play button; tapping it plays the video in that window (2026-12-28).
+// With anything in Spot 5–10 the row scrolls sideways (2026-12-28).
 // Spots with no featured post keep the default photos in index.html.
 (() => {
   const wrap = document.querySelector(".twin-gallery");
@@ -19,8 +20,8 @@
     .eq("active", true).not("featured_slot", "is", null).order("featured_slot").order("sort")
     .then(({ data }) => {
       for (const p of data || []) {
-        const ph = photosOf(p), slot = wrap.children[p.featured_slot - 1];
-        if (!ph.length || !slot || slot.dataset.featured) continue; // one post per spot
+        const ph = photosOf(p), slot = p.featured_slot <= 4 ? wrap.children[p.featured_slot - 1] : null;
+        if (!ph.length || (!slot && p.featured_slot <= 4) || slot?.dataset.featured) continue; // one post per spot
         const tile = document.createElement("button");
         tile.type = "button"; tile.className = "twin-tile"; tile.dataset.featured = "1";
         tile.setAttribute("aria-label", `${p.author ? `${p.author}: ` : ""}${KIND[p.kind] || "Post"}. ${https(p.video_url) ? "Play video" : "Open photos and details"}`);
@@ -29,9 +30,21 @@
           ${ph.length > 1 ? `<span class="post-count" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>${ph.length}</span>` : ""}
           ${p.author || p.rating ? `<span class="twin-tile-label" aria-hidden="true">${p.rating ? `<span class="twin-tile-stars">${"★".repeat(p.rating)}</span>` : ""}${p.author ? `<span>${escH(p.author)}</span>` : ""}</span>` : ""}`;
         tile.addEventListener("click", () => openPost(p));
-        slot.replaceWith(tile);
+        slot ? slot.replaceWith(tile) : wrap.append(tile); // 5 and up go after the first four
       }
+      if (wrap.children.length > 4) makeRow();
     });
+
+  // More than four: one row that swipes, with arrows for a mouse.
+  function makeRow() {
+    wrap.classList.add("is-row"); wrap.setAttribute("role", "group"); wrap.setAttribute("aria-label", "Meet the twins, scrolls sideways");
+    const box = document.createElement("div"); box.className = "twin-row"; wrap.before(box); box.append(wrap);
+    const arrow = (cls, label, sign, dir) => { const b = document.createElement("button"); b.type = "button"; b.className = `twin-nav ${cls}`; b.setAttribute("aria-label", label); b.textContent = sign;
+      b.onclick = () => wrap.scrollBy({ left: dir * wrap.clientWidth * .8, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); box.append(b); return b; };
+    const prev = arrow("is-prev", "Show previous", "‹", -1), next = arrow("is-next", "Show more", "›", 1);
+    const sync = () => { prev.hidden = wrap.scrollLeft < 8; next.hidden = wrap.scrollLeft > wrap.scrollWidth - wrap.clientWidth - 8; };
+    wrap.addEventListener("scroll", sync, { passive: true }); window.addEventListener("resize", sync); sync();
+  }
 
   // ---- Post window: photos on the left (arrows, swipe, ← →), the review on the right (below on phones) ----
   let dlg, st = { list: [], i: 0, p: null };
