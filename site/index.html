@@ -81,19 +81,14 @@
   </div>
 </div></section>
 
-<section class="section section-alt"><div class="container split">
-  <img src="img/2026-12-07-all-web.jpg" alt="A row of handmade mini racquet keychains" loading="lazy" width="1200" height="1600">
-  <div>
-    <h2>Made by hand. Any racquet.</h2>
-    <p>Every MINI TWIN is built one at a time in our small studio. Tell us the racquet, your own or the one you have always wanted, and we copy what makes it special.</p>
-    <ul class="features">
-      <li><strong>Frame:</strong> paint scheme matched to the racquet you pick.</li>
-      <li><strong>Strings:</strong> real string color, hand-woven bed.</li>
-      <li><strong>Grip:</strong> the overgrip brand and color you choose.</li>
-      <li><strong>Built to clip on:</strong> sturdy ring for bags, keys and zippers.</li>
-    </ul>
-    <a href="about.html" class="btn btn-green">Our story</a>
-  </div>
+<!-- How a mini is made (2026-12-30): the frames in img/making/ play as you scroll. Styles: .making in styles.css, script: js/2026-12-30-home-making.js -->
+<section class="making" id="making" aria-label="How a mini is made"><div class="making-stage">
+  <canvas width="960" height="1200" role="img" aria-label="A mini racquet is strung, gets its grip, its key ring and its bag as you scroll"></canvas>
+  <div class="making-step on"><h2>Made by hand. Any racquet.</h2><p>Every MINI TWIN is built one at a time in our small studio. Tell us the racquet, your own or the one you have always wanted, and we copy what makes it special.</p></div>
+  <div class="making-step"><h2>Strings</h2><p>Real string color, hand-woven bed. In one hole, across, and out the other side.</p></div>
+  <div class="making-step"><h2>Over and under</h2><p>The vertical strings weave through the first ones, one at a time.</p></div>
+  <div class="making-step"><h2>Grip</h2><p>The overgrip brand and color you choose, wrapped from the bottom up.</p></div>
+  <div class="making-step"><h2>Built to clip on</h2><p>Sturdy ring for bags, keys and zippers. Packed and ready to go.</p><a href="about.html" class="btn">Our story</a></div>
 </div></section>
 
 <section class="section"><div class="container center-block">
@@ -117,6 +112,7 @@
 <script src="js/cart.js"></script>
 <script src="js/shop.js"></script>
 <script src="js/2026-12-12-home-featured.js"></script>
+<script src="js/2026-12-30-home-making.js"></script>
 <script>
 // Keep the home price line in sync with the live catalog.
 document.addEventListener("catalog:ready", () => {
