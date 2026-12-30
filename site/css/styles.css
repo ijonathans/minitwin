@@ -933,8 +933,9 @@ html:has(.header) { scroll-padding-top: calc(var(--bar-h) + 2rem); } /* links li
 }
 
 /* Home "How a mini is made" (2026-12-30): the stage stays in place while the section scrolls and the mini gets built.
-   --g / --m / --e = the terra cotta glow, middle and edge. */
-.making { --g: #cb6e4b; --m: #a94a2f; --e: #74301d; --t: #FAF7F1; height: 560vh; position: relative; background: var(--e); }
+   --g / --m / --e = the terra cotta glow, middle and edge.
+   height = how much scrolling it takes: smaller is faster (was 560vh). */
+.making { --g: #cb6e4b; --m: #a94a2f; --e: #74301d; --t: #FAF7F1; height: 380vh; position: relative; background: var(--e); }
 .making-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: radial-gradient(ellipse 52vw 82vh at 68% 48%, var(--g) 0, var(--m) 52%, var(--e) 100%); color: var(--t); }
 .making canvas { position: absolute; left: 68%; top: 64px; height: calc(100% - 72px); aspect-ratio: 4/5; transform: translateX(-50%);
   -webkit-mask-image: linear-gradient(90deg, #0000, #000 13% 87%, #0000), linear-gradient(#0000, #000 5% 95%, #0000); -webkit-mask-composite: source-in;
