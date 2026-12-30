@@ -260,10 +260,9 @@ const nOrders = (n: number) => `${n} order${n === 1 ? "" : "s"}`;
 
 export function referralCode(o: { name: string; code: string; percent: number; target: number }, site: string) {
   const first = firstName(o.name), url = `${site}/order.html?code=${encodeURIComponent(o.code)}`;
-  const intro = "Thank you for telling people about MINI TWIN. Here is your own code to share.";
+  const intro = "Thank you for your interest in MINI TWIN. Here is your own code to share.";
   const deal = `Your friends get ${o.percent}% off, on any racquet they like. After ${nOrders(o.target)} with your code, your next Mini Twin is free.`;
-  const rules = "Your own orders count too, just without the discount. When you reach the free twin, I'll email you a code for it. You only pay shipping.";
-  const post = "If you share the code online, please mention that you earn free twins with it.";
+  const rules = "Your own orders count too. When you reach the free twin, I'll email you a code for it. You only pay shipping.";
   const body = `${h1("Your code to share")}
     ${p(first ? `Hi ${esc(first)},` : "Hi there,")}
     ${p(intro)}
@@ -271,7 +270,6 @@ export function referralCode(o: { name: string; code: string; percent: number; t
       <div style="margin-top:12px">${esc(deal)}</div>
       <div style="margin-top:12px;font-size:14px;color:${C.soft}">Or send this link. The discount is added at checkout:<br><a href="${url}" style="color:${C.green};font-weight:bold;word-break:break-all">${esc(host(url))}</a></div>`)}
     ${p(rules)}
-    ${p(post, `font-size:14px;color:${C.soft}`)}
     ${sign}`;
   const text = `${first ? `Hi ${first},` : "Hi there,"}
 
@@ -283,8 +281,6 @@ Your link: ${url}
 ${deal}
 
 ${rules}
-
-${post}
 
 ${signText(site)}`;
   return { subject: `Your Mini Twin code: ${o.code}`, html: layout({ site, preheader: `${o.percent}% off for your friends, and a free twin for you after ${nOrders(o.target)}.`, body }), text };
