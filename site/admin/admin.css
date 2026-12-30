@@ -413,3 +413,16 @@ a.stat:hover { border-color: var(--green); }
 .pf-add [name=what] { flex: 1 1 9rem; }
 #pf-missing, .pf-exp { max-height: 340px; overflow-y: auto; }
 .pf-x { border: 0; background: none; color: #a33; font-size: 1.15rem; line-height: 1; padding: .3rem .45rem; cursor: pointer; }
+
+/* ---------- Referrals (2026-12-29) ---------- */
+.ref-list { display: grid; gap: .75rem; margin: 1rem 0 2rem; }
+.ref { background: #fff; border: 1px solid var(--chalk-2); border-radius: var(--radius); padding: 1rem 1.1rem; display: grid; gap: .7rem; }
+.ref.is-off { opacity: .72; }
+.ref.is-earned { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
+.ref-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .8rem; }
+.ref-top .mono { font-size: 1.15rem; }
+.ref-top .badge { margin-left: auto; }
+.ref-bar { height: 8px; border-radius: 99px; background: var(--chalk-2); overflow: hidden; max-width: 420px; }
+.ref-bar i { display: block; height: 100%; background: var(--green); border-radius: 99px; }
+.ref-reward { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem; padding: .6rem .75rem; border-radius: 10px; background: #F1F6DA; }
+.ref .row-actions { justify-content: flex-start; }

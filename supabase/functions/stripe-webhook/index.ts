@@ -7,6 +7,7 @@
 //         checkout.session.expired, charge.refunded
 import { admin, env, json, verifyStripeSignature } from "../_shared/util.ts";
 import { adminNewOrder, orderConfirmation } from "../_shared/email.ts";
+import { referralProgress } from "../_shared/2026-12-29-referral.ts";
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -22,7 +23,7 @@ Deno.serve(async (req) => {
     switch (event.type) {
       case "checkout.session.completed":
       case "checkout.session.async_payment_succeeded": {
-        if (obj.payment_status !== "paid") break; // async methods finish later
+        if (obj.payment_status !== "paid" && obj.payment_status !== "no_payment_required") break; // async methods finish later; no_payment_required = $0 total
         const ship = obj.collected_information?.shipping_details ?? obj.shipping_details ?? null;
         const cd = obj.customer_details ?? {};
         const ref = obj.client_reference_id ?? obj.metadata?.order_id ?? null;
@@ -71,17 +72,30 @@ Deno.serve(async (req) => {
   return json({ received: true });
 });
 
-// Mark the thank-you code this order used. Single use: only the first paid order gets it.
-// Promo codes (Admin → Discounts) and influencer codes can be used many times, so nothing is marked; usage is counted from orders.
+// Mark the thank-you or free twin code this order used. Single use: only the first paid order gets it.
+// Promo codes (Admin → Discounts), influencer codes and referral codes can be used many times, so nothing is marked; usage is counted from orders.
 async function useCode(db: any, order: any) {
   const { data: c } = await db.from("discount_codes").select("kind").eq("code", order.discount_code).maybeSingle();
-  if (c && c.kind !== "thank_you") return;
+  const kind = c?.kind ?? "thank_you";
+  if (kind !== "thank_you" && kind !== "free_twin") return;
   const { data } = await db.from("discount_codes").update({ used_order_id: order.id, used_at: new Date().toISOString() })
-    .eq("code", order.discount_code).eq("kind", "thank_you").is("used_at", null).select("code").maybeSingle();
+    .eq("code", order.discount_code).eq("kind", kind).is("used_at", null).select("code").maybeSingle();
   if (!data) {
     const note = `Discount code ${order.discount_code} was already used by another order when this one was paid (discount still given).`;
     await db.from("orders").update({ admin_notes: [order.admin_notes, note].filter(Boolean).join("\n") }).eq("id", order.id);
   }
+}
+
+// A line for your new-order email when the order came through a customer's referral code. Never stops the emails.
+async function referralNote(db: any, order: any) {
+  if (!order.referral_id) return "";
+  try {
+    const p = await referralProgress(db, order.referral_id);
+    if (!p) return "";
+    const own = p.ref.email === String(order.email ?? "").trim().toLowerCase();
+    return `${own ? `${p.ref.name}'s own order` : `Came through ${p.ref.name}`} (code ${order.discount_code}). `
+      + (p.earned ? `They reached ${p.target} orders and earned a free twin. Send it from Discounts.` : `${Math.max(0, p.done)} of ${p.target} orders toward a free twin.`);
+  } catch (e) { console.error("referral note failed", e); return ""; }
 }
 
 async function sendOrderEmails(db: any, order: any) {
@@ -99,6 +113,6 @@ async function sendOrderEmails(db: any, order: any) {
 
   const jobs: Promise<unknown>[] = [];
   if (order.email) jobs.push(send(order.email, orderConfirmation(order, items ?? [], site), adminTo || undefined));
-  if (adminTo) jobs.push(send(adminTo, adminNewOrder(order, items ?? [], site)));
+  if (adminTo) jobs.push(send(adminTo, adminNewOrder(order, items ?? [], site, await referralNote(db, order))));
   await Promise.allSettled(jobs);
 }

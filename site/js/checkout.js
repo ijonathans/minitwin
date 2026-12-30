@@ -2,7 +2,7 @@
 const MAX_PHOTO_MB = 10, MAX_PHOTOS = 5; // per racquet; the server checks 5 too (create-checkout)
 const EXT_TYPES = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif" };
 const photos = new Map(); // cart line key -> [{ name, size, time, busy, blob, type, url }]
-let discount = null; // { code, percent, min_qty, expires_at } once the server accepts a code
+let discount = null; // { code, percent, kind, own, min_qty, expires_at } once the server accepts a code (own = a customer using their own referral code)
 // A promo code with a minimum only counts while the cart has enough twins.
 const discountActive = () => discount && (!discount.min_qty || Cart.count() >= discount.min_qty) ? discount : null;
 // "" when it isn't a photo type we take
@@ -86,7 +86,7 @@ function renderSummary() {
 function renderMiniSummary() {
   const mini = document.getElementById("co-mini"); if (!mini) return;
   const n = Cart.count(); mini.hidden = !n; if (!n) return;
-  const d = discountActive(), t = Cart.totals(d?.percent || 0);
+  const d = discountActive(), t = Cart.totals(d);
   mini.querySelector(".co-mini-count").textContent = `· ${n} racquet${n === 1 ? "" : "s"}`;
   mini.querySelector(".co-mini-total").textContent = money(t.total);
   const ship = mini.querySelector(".co-mini-ship");
@@ -200,11 +200,12 @@ async function applyCode(raw, quiet = false) {
   const code = (raw || "").trim().toUpperCase().replace(/\s+/g, "");
   if (!code) return;
   btn.disabled = true; status.textContent = "Checking code...";
+  const email = document.getElementById("checkout-form").elements.email.value.trim();
   let msg = "Could not check the code right now. Please try again.";
   try {
-    const { data, error } = await sb.functions.invoke("create-checkout", { body: { action: "check_code", code, qty: Cart.count() } });
+    const { data, error } = await sb.functions.invoke("create-checkout", { body: { action: "check_code", code, qty: Cart.count(), email } });
     if (error) { try { msg = (await error.context.json()).error || msg; } catch {} throw new Error(msg); }
-    discount = { code: data.code, percent: data.percent, min_qty: data.min_qty || null, expires_at: data.expires_at || null };
+    discount = { code: data.code, percent: data.percent, kind: data.kind, own: !!data.own, min_qty: data.min_qty || null, expires_at: data.expires_at || null };
     try { localStorage.setItem(CODE_KEY, data.code); } catch {}
     queueDraft();
     input.value = data.code; input.readOnly = true;
@@ -224,6 +225,8 @@ function codeStatus() {
   const short = discount.min_qty ? discount.min_qty - Cart.count() : 0;
   status.innerHTML = short > 0
     ? `<span class="field-error">${escHTML(discount.code)} needs at least ${discount.min_qty} twins. Add ${short} more to get ${discount.percent}% off.</span>`
+    : discount.own ? `<strong>${escHTML(discount.code)} is your own code.</strong> This order counts toward your free twin, but the code doesn't take anything off.`
+    : discount.kind === "free_twin" ? `<strong>${escHTML(discount.code)} applied: one twin is free.</strong>`
     : `<strong>${escHTML(discount.code)} applied: ${discount.percent}% off your twins.</strong>${until ? ` Valid until ${until}.` : ""}`;
 }
 
@@ -286,12 +289,12 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("code-btn").addEventListener("click", () => discount ? removeCode() : applyCode(document.getElementById("code-input").value));
   document.getElementById("code-input").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (!discount) applyCode(e.target.value); } });
   applyCountry(form); // fills the country list before saved details go back in
-  if (savedCode()) applyCode(savedCode(), false);
   try {
     const saved = JSON.parse(sessionStorage.getItem(CONTACT_KEY) || "{}");
     if (ShipRules.open().includes(saved.country)) { form.elements.country.value = saved.country; applyCountry(form); }
     for (const k of CONTACT_FIELDS) if (k !== "country" && saved[k] && form.elements[k]) form.elements[k].value = saved[k];
   } catch {}
+  if (savedCode()) applyCode(savedCode(), false); // after the email is back, so a customer's own referral code is recognized
   form.addEventListener("input", e => {
     if (e.target.getAttribute("aria-invalid")) showError(form);
     if (!CONTACT_FIELDS.includes(e.target.name)) return;
@@ -299,6 +302,8 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   form.elements.country.addEventListener("change", () => { countryPicked = true; showError(form); applyCountry(form); });
   form.addEventListener("change", e => { if (["email", "name", "phone", "country", "line1"].includes(e.target.name)) saveDraft(); });
+  // A referral code depends on who uses it, so check it again when the email changes.
+  form.elements.email.addEventListener("change", () => { if (discount?.kind === "referral") applyCode(discount.code); });
   restoreDraft(form).then(saveDraft);
 
   document.getElementById("checkout-form").addEventListener("submit", async e => {
@@ -329,11 +334,13 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const { data, error } = await sb.functions.invoke("create-checkout", {
         body: { items, customer, notes: new FormData(e.target).get("notes") || null,
-                discount_code: discountActive()?.code || null, store: storeRef() },
+                discount_code: discountActive()?.code || null, own_code: !!discountActive()?.own, store: storeRef() },
       });
       if (error) {
         let msg = "Something went wrong. Please try again.";
-        try { msg = (await error.context.json()).error || msg; } catch {}
+        let own = false;
+        try { const r = await error.context.json(); msg = r.error || msg; own = !!r.own_code; } catch {}
+        if (own) await applyCode(discount.code); // shows the total without the discount
         throw new Error(msg);
       }
       if (data.uploads?.length) await uploadPhotos(data.uploads, sets, (n, all) => { btn.textContent = all > 1 ? `Uploading photos, ${n} of ${all}...` : "Uploading your photo..."; });

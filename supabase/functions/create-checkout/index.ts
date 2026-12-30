@@ -6,15 +6,19 @@
 //        (country: two-letter code, US if missing. Outside the US, _shared/2026-12-25-ship-rules.js checks the address and sets the shipping price;
 //        it must be the same file as site/js/2026-12-25-ship-rules.js.)
 //        store?: "<partner shop slug from its QR code>", discount_code?: "TWIN-XXXXX" }
-// POST { action: "check_code", code, qty? } -> { ok, code, percent, kind, min_qty, expires_at } | { error }   (live check for the checkout page)
+// POST { action: "check_code", code, qty?, email? } -> { ok, code, percent, kind, own, min_qty, expires_at } | { error }   (live check for the checkout page)
 // Codes: "thank_you" (one use, printed on a card; only works once you link it to an order in Admin → Orders) or "promo" (created in Admin → Discounts: unlimited uses between
 // starts_at and expires_at, optional minimum number of twins) or "affiliate" (an influencer's own code from Admin → Influencers:
 // unlimited uses while the influencer is active; the order is credited to them with commission_cents = their % of the twins total).
+// or "referral" (a customer's own code from Admin → Discounts → Referrals: unlimited uses while it's on; the order counts toward their free twin.
+// Used with their own email it still counts, but takes nothing off: own = true, and the page must send own_code: true so nobody is surprised by the price)
+// or "free_twin" (the referral reward: one use, one twin free, shipping still paid).
 // Creates a pending order (prices from the DB, never from the browser), signed photo upload slots,
 // and a Stripe Checkout Session. When `customer` is sent, the contact + shipping details are saved on the
 // order before payment and pre-filled on Stripe's page (via a Stripe Customer).
 // Returns { url, order_number, uploads: [{ index, photo, path, token }] }   (index = item, photo = which of its photos, both from 0).
 import { admin, cors, hybridStrings, json, siteOrigins, stripe } from "../_shared/util.ts";
+import { cleanEmail, closeOtherCheckouts, freeIndex, withFreeUnit } from "../_shared/2026-12-29-referral.ts";
 import "../_shared/2026-12-25-ship-rules.js";
 
 const ShipRules = (globalThis as any).ShipRules;
@@ -38,14 +42,14 @@ const cleanRacquet = (v: unknown) => typeof v === "string" ? v.replace(/[<>]/g, 
 
 const normCode = (v: unknown) => typeof v === "string" ? v.trim().toUpperCase().replace(/\s+/g, "") : "";
 
-// Valid = exists, inside its time window, not yet used (thank-you codes), and the cart meets any minimum.
-async function findCode(db: any, raw: unknown, qty?: number): Promise<{ code?: any; error?: string }> {
+// Valid = exists, inside its time window, not yet used (thank-you and free twin codes), and the cart meets any minimum.
+async function findCode(db: any, raw: unknown, qty?: number, email?: unknown): Promise<{ code?: any; error?: string }> {
   const code = normCode(raw);
   if (!/^[A-Z0-9-]{4,20}$/.test(code)) return { error: "That code doesn't look right. Check it and try again." };
-  const { data } = await db.from("discount_codes").select("code, kind, order_id, percent, starts_at, expires_at, used_at, min_qty, influencer_id").eq("code", code).maybeSingle();
+  const { data } = await db.from("discount_codes").select("code, kind, order_id, percent, starts_at, expires_at, used_at, min_qty, influencer_id, referral_id").eq("code", code).maybeSingle();
   if (!data) return { error: "We couldn't find that code." };
   const now = new Date();
-  if (data.kind === "thank_you" && data.used_at) return { error: "That code has already been used." };
+  if ((data.kind === "thank_you" || data.kind === "free_twin") && data.used_at) return { error: "That code has already been used." };
   if (data.kind === "thank_you" && !data.order_id) return { error: "That code isn't active yet." };
   if (data.starts_at && new Date(data.starts_at) > now) return { error: "That code isn't active yet." };
   if (data.expires_at && new Date(data.expires_at) < now) return { error: "That code has expired." };
@@ -53,6 +57,12 @@ async function findCode(db: any, raw: unknown, qty?: number): Promise<{ code?: a
     const { data: inf } = await db.from("stores").select("id, active, commission_percent").eq("id", data.influencer_id ?? "").maybeSingle();
     if (!inf?.active) return { error: "That code isn't active right now." };
     data.commission_percent = inf.commission_percent ?? 0;
+  }
+  if (data.kind === "referral") {
+    const { data: ref } = await db.from("referrals").select("email, active").eq("id", data.referral_id ?? "").maybeSingle();
+    if (!ref?.active) return { error: "That code isn't active right now." };
+    data.own = !!cleanEmail(email) && cleanEmail(email) === ref.email;
+    if (data.own) data.percent = 0;
   }
   if (data.min_qty && typeof qty === "number" && qty < data.min_qty)
     return { error: `${data.code} needs at least ${data.min_qty} twins in your cart (you have ${qty}).` };
@@ -95,9 +105,9 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON" }, 400, h); }
   if (body?.action === "check_code") {
     const qty = Number.isInteger(body.qty) && body.qty >= 0 ? body.qty : undefined;
-    const r = await findCode(admin(), body.code, qty);
+    const r = await findCode(admin(), body.code, qty, body.email);
     return r.error ? json({ error: r.error }, 400, h)
-      : json({ ok: true, code: r.code.code, percent: r.code.percent, kind: r.code.kind, min_qty: r.code.min_qty, expires_at: r.code.expires_at }, 200, h);
+      : json({ ok: true, code: r.code.code, percent: r.code.percent, kind: r.code.kind, own: !!r.code.own, min_qty: r.code.min_qty, expires_at: r.code.expires_at }, 200, h);
   }
 
   const items = Array.isArray(body?.items) ? body.items : [];
@@ -117,9 +127,13 @@ Deno.serve(async (req) => {
   // Thank-you discount code (validated again here; it's only marked used once payment succeeds).
   let discount: any = null;
   if (body.discount_code) {
-    const r = await findCode(db, body.discount_code);
+    const r = await findCode(db, body.discount_code, undefined, contact?.email);
     if (r.error) return json({ error: r.error }, 400, h);
     discount = r.code;
+    if (discount.own && body.own_code !== true)
+      return json({ error: `${discount.code} is your own code. This order counts toward your free twin, but the code doesn't take anything off. Check your new total, then continue, or remove the code.`, own_code: true }, 409, h);
+    if (discount.kind === "free_twin" && await closeOtherCheckouts(db, discount.code))
+      return json({ error: "That code has already been used." }, 400, h);
   }
   // Partner shop from its QR code (ignored if unknown or inactive).
   let storeId: string | null = null;
@@ -171,9 +185,11 @@ Deno.serve(async (req) => {
     return json({ error: `${discount.code} needs at least ${discount.min_qty} twins in your cart (you have ${totalQty}).` }, 400, h);
 
   // Discount: each unit price rounded to the cent, so Stripe's line totals match exactly.
-  for (const l of lines) l.paid = discount ? Math.round(l.unit * (100 - discount.percent) / 100) : l.unit;
+  // A free twin code pays for one twin instead (freeLine), so the unit prices stay as they are.
+  const freeLine = discount?.kind === "free_twin" ? freeIndex(lines.map((l) => l.unit)) : -1;
+  for (const l of lines) l.paid = discount && freeLine < 0 ? Math.round(l.unit * (100 - discount.percent) / 100) : l.unit;
   const subtotal = lines.reduce((n, l) => n + l.unit * l.qty, 0);
-  const discountCents = lines.reduce((n, l) => n + (l.unit - l.paid) * l.qty, 0);
+  const discountCents = freeLine >= 0 ? lines[freeLine].unit : lines.reduce((n, l) => n + (l.unit - l.paid) * l.qty, 0);
   // Influencer code: credit the order to them, commission on the twins total after the discount (shipping excluded).
   const affiliateId = discount?.kind === "affiliate" ? discount.influencer_id : null;
   const commission = affiliateId ? Math.round((subtotal - discountCents) * (discount.commission_percent ?? 0) / 100) : null;
@@ -191,6 +207,7 @@ Deno.serve(async (req) => {
     .insert({
       status: "pending_payment", notes, subtotal_cents: subtotal, shipping_cents: shipping, total_cents: subtotal - discountCents + shipping,
       store_id: storeId, discount_code: discount?.code ?? null, discount_cents: discountCents, affiliate_id: affiliateId, commission_cents: commission,
+      referral_id: discount?.kind === "referral" ? discount.referral_id : null,
       email: contact?.email ?? null, customer_name: contact?.name ?? null, phone: contact?.phone ?? null,
       shipping_address: contact?.address ?? null,
     })
@@ -248,7 +265,7 @@ Deno.serve(async (req) => {
       ...(customerId
         ? { customer: customerId, customer_update: { shipping: "auto", name: "auto" } }
         : contact ? { customer_email: contact.email } : {}),
-      line_items: lines.map((l) => ({
+      line_items: (freeLine >= 0 ? withFreeUnit(lines, freeLine) : lines).map((l) => ({
         quantity: l.qty,
         price_data: {
           currency: "usd",
@@ -256,7 +273,7 @@ Deno.serve(async (req) => {
           product_data: {
             name: l.racquet ? `${l.p.name}: ${l.racquet}` : l.p.name,
             description: `Strings: ${show(l.strings)} · Grip: ${l.grip_brand ? `${show(l.grip_brand)}, ` : ""}${show(l.grip)}${l.finish !== "Standard" ? ` · ${l.finish}` : ""}`
-              + (discount ? ` · ${discount.percent}% off with code ${discount.code}` : ""),
+              + (freeLine >= 0 ? (l.paid ? "" : ` · Free with code ${discount.code}`) : discount?.percent ? ` · ${discount.percent}% off with code ${discount.code}` : ""),
             images: absImg(l.p.img),
           },
         },

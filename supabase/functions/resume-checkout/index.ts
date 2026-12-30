@@ -3,6 +3,7 @@
 // and opens a fresh checkout for the same order: same items, prices, discount and shipping, details pre-filled.
 // Returns { url }  |  { paid: true, order_number } if it's already paid  |  { error }.
 import { admin, cors, json, orderLabel, siteOrigins, stripe } from "../_shared/util.ts";
+import { closeOtherCheckouts, freeIndex, withFreeUnit } from "../_shared/2026-12-29-referral.ts";
 
 const SHIP_COUNTRIES = (Deno.env.get("SHIP_COUNTRIES") ?? "US").split(",").map((s) => s.trim().toUpperCase());
 const show = (v: string | null) => v && v.startsWith("Other: ") ? `${v.slice(7)} (custom)` : v ?? "";
@@ -43,15 +44,23 @@ Deno.serve(async (req) => {
   const imgOf = (id: string) => products?.find((p: any) => p.id === id)?.img ?? "";
 
   // Same prices as the original checkout. Discount: same per-unit rounding as create-checkout.
-  let percent = 0;
+  // A free twin code: one twin free instead, and only while nobody has used the code yet.
+  let percent = 0, freeTwin = false;
   if (order.discount_code && order.discount_cents) {
-    const { data: c } = await db.from("discount_codes").select("percent").eq("code", order.discount_code).maybeSingle();
-    percent = c?.percent ?? 0;
+    const { data: c } = await db.from("discount_codes").select("percent, kind, used_at").eq("code", order.discount_code).maybeSingle();
+    freeTwin = c?.kind === "free_twin";
+    if (freeTwin && (c.used_at || await closeOtherCheckouts(db, order.discount_code, order.id)))
+      return json({ error: "The free twin code on this order was already used. Reply to our email and we'll help you out." }, 410, h);
+    percent = freeTwin ? 0 : c?.percent ?? 0;
   }
   const paidUnit = (unit: number) =>
+    freeTwin ? unit :
     percent ? Math.round(unit * (100 - percent) / 100)
     : order.discount_cents && order.subtotal_cents ? Math.round(unit * (1 - order.discount_cents / order.subtotal_cents))
     : unit;
+
+  const priced = items.map((i: any) => ({ i, qty: i.qty, unit: i.unit_price_cents, paid: paidUnit(i.unit_price_cents) }));
+  const lines = freeTwin ? withFreeUnit(priced, freeIndex(priced.map((l: any) => l.unit))) : priced;
 
   const origin = siteOrigins().includes(req.headers.get("origin") ?? "") ? req.headers.get("origin")! : siteOrigins()[0];
   const absImg = (src: string) =>
@@ -66,15 +75,15 @@ Deno.serve(async (req) => {
       ...(order.stripe_customer_id
         ? { customer: order.stripe_customer_id, customer_update: { shipping: "auto", name: "auto" } }
         : order.email ? { customer_email: order.email } : {}),
-      line_items: items.map((i: any) => ({
-        quantity: i.qty,
+      line_items: lines.map(({ i, qty, paid }: any) => ({
+        quantity: qty,
         price_data: {
           currency: "usd",
-          unit_amount: paidUnit(i.unit_price_cents),
+          unit_amount: paid,
           product_data: {
             name: i.product_name,
             description: `Strings: ${show(i.strings)} · Grip: ${i.grip_brand ? `${show(i.grip_brand)}, ` : ""}${show(i.grip)}${i.finish && i.finish !== "Standard" ? ` · ${i.finish}` : ""}`
-              + (order.discount_code && order.discount_cents ? ` · discount ${order.discount_code}` : ""),
+              + (order.discount_code && order.discount_cents && !(freeTwin && paid) ? ` · discount ${order.discount_code}` : ""),
             images: absImg(imgOf(i.product_id)),
           },
         },

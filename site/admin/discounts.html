@@ -22,6 +22,8 @@
   <p class="muted" style="margin:-.5rem 0 1rem">Influencer codes (like MAYA10) are set up on the <a href="influencers.html">Influencers</a> page.</p>
   <p class="muted" style="margin-bottom:1rem">Promo codes work for anyone, any number of times, between their start and end time. They take a % off the twins (not shipping), can require a minimum number of twins, and don't combine with other codes. Uses and revenue count paid, printing, shipped and complete orders.</p>
 
+  <p style="margin-bottom:1.5rem">Jump to: <a href="#promo">Promo codes</a> · <a href="#referrals">Referrals</a> · <a href="#card-codes">Thank-you card codes</a> · <a href="#gift-cards">Influencer gift cards</a></p>
+
   <h2 style="margin-top:0" id="form-title">Create a promo code</h2>
   <form class="form card-box" id="promo-form" novalidate>
     <div class="form-2">
@@ -42,11 +44,32 @@
       <button type="button" class="btn btn-ghost" id="form-cancel" hidden>Cancel editing</button></div>
   </form>
 
-  <h2>Promo codes</h2>
+  <h2 id="promo">Promo codes</h2>
   <div class="tbl-wrap"><table class="tbl stack promo-tbl">
     <thead><tr><th>Code</th><th>Discount</th><th>When</th><th>Status</th><th>Uses</th><th>Revenue</th><th></th></tr></thead>
     <tbody id="promo-rows"><tr class="empty-row"><td colspan="7">Loading…</td></tr></tbody>
   </table></div>
+
+  <h2 id="referrals">Referrals</h2>
+  <p class="muted" style="margin-bottom:.75rem">Give a customer their own code to share. Friends get a % off, and after enough paid orders the customer earns a free twin. Their own orders count too, without the discount. Refunded and cancelled orders don't count. Nobody gets a code unless you make one here.</p>
+  <form class="form card-box" id="ref-form" novalidate>
+    <h3 id="ref-title" style="margin:0">Create a referral code</h3>
+    <div class="form-2">
+      <label id="ref-pick-box">Past customer (optional)<select id="ref-pick"><option value="">Choose, or type below</option></select></label>
+      <label>Name<input name="name" maxlength="100" required placeholder="e.g. Sam Lee"></label>
+      <label>Email<input name="email" type="email" maxlength="254" required placeholder="sam@example.com" autocapitalize="off" spellcheck="false"></label>
+    </div>
+    <div class="form-2">
+      <label>Code (letters, numbers, dashes)<input name="code" maxlength="20" required placeholder="e.g. SAM10" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase"></label>
+      <label>% off for friends<input name="percent" type="number" min="1" max="50" step="1" value="10" inputmode="numeric" required></label>
+      <label>Orders for a free twin<input name="target" type="number" min="1" max="100" step="1" value="5" inputmode="numeric" required></label>
+    </div>
+    <label>Note (only you see it)<input name="note" maxlength="300" placeholder="e.g. Asked by Instagram message, Dec 29"></label>
+    <p class="notice" id="ref-warn" hidden></p>
+    <div class="toolbar" style="margin:0"><button class="btn btn-green" id="ref-submit">Create code</button>
+      <button type="button" class="btn btn-ghost" id="ref-cancel" hidden>Cancel editing</button></div>
+  </form>
+  <div class="ref-list" id="ref-rows"><p class="muted">Loading…</p></div>
 
   <h2 id="card-codes">Thank-you card codes</h2>
   <p class="muted" style="margin-bottom:.75rem">Printed on cards in batches (<a href="card.html" target="_blank">Print cards ↗</a>). 10% off, one use, no expiry. A code works only once it's linked to an order in Orders. Used codes can't be deleted, so your order history stays complete.</p>
@@ -83,6 +106,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../js/supabase-client.js"></script>
 <script src="admin.js"></script>
+<script src="2026-12-29-referrals.js"></script>
 <script>
 const PAID = ["paid", "printing", "shipped", "complete"];
 let promos = [], usage = {}, editing = null;
@@ -306,6 +330,7 @@ requireAdmin().then(() => {
   });
   loadGifts();
   load();
+  Referrals.start();
 });
 </script>
 </body>

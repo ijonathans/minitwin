@@ -253,17 +253,81 @@ export function checkoutReminder(d: { name?: string | null; items: any[]; subtot
     shipping: d.shippingCents ?? 0, ships: true, url: restoreUrl, unsubscribeUrl }, site);
 }
 
+// ---------- referrals (2026-12-29): Admin → Discounts → Referrals ----------
+const codeBig = (code: string) => `<div style="font-size:24px;font-weight:bold;letter-spacing:2px;color:${C.green};margin:4px 0 0">${esc(code)}</div>`;
+const small = (t: string) => `<div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:${C.soft}">${t}</div>`;
+const nOrders = (n: number) => `${n} order${n === 1 ? "" : "s"}`;
+
+export function referralCode(o: { name: string; code: string; percent: number; target: number }, site: string) {
+  const first = firstName(o.name), url = `${site}/order.html?code=${encodeURIComponent(o.code)}`;
+  const intro = "Thank you for telling people about MINI TWIN. Word of mouth means a lot to a small shop like mine, so here is your own code to share.";
+  const deal = `Your friends get ${o.percent}% off, on any racquet they like. After ${nOrders(o.target)} with your code, your next Mini Twin is free.`;
+  const rules = "Your own orders count too, just without the discount. When you reach the free twin, I'll email you a code for it. You only pay shipping.";
+  const post = "If you share the code online, please mention that you earn free twins with it.";
+  const body = `${h1("Your code to share")}
+    ${p(first ? `Hi ${esc(first)},` : "Hi there,")}
+    ${p(intro)}
+    ${box(`${small("Your code")}${codeBig(o.code)}
+      <div style="margin-top:12px">${esc(deal)}</div>
+      <div style="margin-top:12px;font-size:14px;color:${C.soft}">Or send this link. The discount is added at checkout:<br><a href="${url}" style="color:${C.green};font-weight:bold;word-break:break-all">${esc(host(url))}</a></div>`)}
+    ${p(rules)}
+    ${p(post, `font-size:14px;color:${C.soft}`)}
+    ${sign}`;
+  const text = `${first ? `Hi ${first},` : "Hi there,"}
+
+${intro}
+
+Your code: ${o.code}
+Your link: ${url}
+
+${deal}
+
+${rules}
+
+${post}
+
+${signText(site)}`;
+  return { subject: `Your Mini Twin code: ${o.code}`, html: layout({ site, preheader: `${o.percent}% off for your friends, and a free twin for you after ${nOrders(o.target)}.`, body }), text };
+}
+
+export function referralFreeTwin(o: { name: string; code: string; orders: number; codeOn: boolean }, site: string) {
+  const first = firstName(o.name), url = `${site}/order.html?code=${encodeURIComponent(o.code)}`;
+  const intro = `You did it: ${nOrders(o.orders)} came in through your code. Thank you! Your next Mini Twin is on me.`;
+  const how = "Pick any racquet, strings and grip. The code takes one twin off your total, and you only pay shipping. It works once, and it's yours to use or give away.";
+  const keep = o.codeOn ? "Your own code still works, so you're already on the way to the next one." : "";
+  const body = `${h1("Your free twin is ready")}
+    ${p(first ? `Hi ${esc(first)},` : "Hi there,")}
+    ${p(esc(intro))}
+    ${box(`${small("Your free twin code")}${codeBig(o.code)}${button(url, "Design my free twin")}<div style="margin-top:-10px;font-size:13px;color:${C.soft}">The button adds the code for you at checkout.</div>`)}
+    ${p(how)}
+    ${keep ? p(keep) : ""}
+    ${sign}`;
+  const text = `${first ? `Hi ${first},` : "Hi there,"}
+
+${intro}
+
+Your free twin code: ${o.code}
+Design my free twin: ${url}
+
+${how}
+
+${keep ? `${keep}\n\n` : ""}${signText(site)}`;
+  return { subject: "You earned a free Mini Twin", html: layout({ site, preheader: `Your code ${o.code} makes your next twin free. You only pay shipping.`, body }), text };
+}
+
 // ---------- emails to you (admin) ----------
-export function adminNewOrder(order: any, items: any[], site: string) {
+// note: an extra line for you, e.g. how close a referral is to a free twin.
+export function adminNewOrder(order: any, items: any[], site: string, note = "") {
   const n = label(order.order_number);
   const body = `${h1(`New paid order ${n}`)}
     ${p(`${esc(order.customer_name || "")}<br><a href="mailto:${esc(order.email)}">${esc(order.email)}</a>${order.phone ? ` · ${esc(order.phone)}` : ""}`)}
+    ${note ? box(`<strong style="color:${C.green}">Referral</strong><br>${esc(note)}<br><a href="${site}/admin/discounts.html#referrals">Open Referrals</a>`) : ""}
     ${h2("Items")}${itemsTable(items, { prices: true, order })}
     ${h2("Ship to")}${p(addressLines(order).map(esc).join("<br>"))}
     ${order.notes ? `${h2("Customer notes")}${p(esc(order.notes).replace(/\n/g, "<br>"))}` : ""}
     ${button(`${site}/admin/index.html#${order.id}`, "Open in admin")}`;
   return { subject: `New order ${n} · ${usd(order.total_cents)}`, html: layout({ site, admin: true, preheader: `${order.customer_name || order.email} · ${usd(order.total_cents)}`, body }),
-           text: `New paid order ${n} · ${usd(order.total_cents)}\n${order.customer_name || ""} ${order.email || ""}\n\n${itemsText(items, true)}\n\n${site}/admin/index.html#${order.id}` };
+           text: `New paid order ${n} · ${usd(order.total_cents)}\n${order.customer_name || ""} ${order.email || ""}\n\n${note ? `Referral: ${note}\n\n` : ""}${itemsText(items, true)}\n\n${site}/admin/index.html#${order.id}` };
 }
 
 export function adminNewReview(o: { rating: number; author: string; body: string; orderNumber: number; hasPhoto: boolean }, site: string) {

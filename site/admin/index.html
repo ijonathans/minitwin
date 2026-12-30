@@ -162,6 +162,7 @@ async function openOrder(id) {
     tk?.used_order_id ? sb.from("orders").select("id, order_number").eq("id", tk.used_order_id).maybeSingle() : { data: null },
     o.discount_code ? sb.from("discount_codes").select("order_id, kind").eq("code", o.discount_code).maybeSingle() : { data: null },
   ]);
+  const referrer = o.referral_id ? (await sb.from("referrals").select("name, email").eq("id", o.referral_id).maybeSingle()).data : null; // 2026-12-29
   const sent = o.status === "shipped" || o.status === "complete"; // complete = delivered (2026-12-25)
   const review = sent ? (await sb.from("community_posts").select("id, rating, active").eq("order_id", o.id).maybeSingle()).data : null;
   const fromOrder = codeFrom.data?.order_id ? (await sb.from("orders").select("id, order_number").eq("id", codeFrom.data.order_id).maybeSingle()).data : null;
@@ -193,7 +194,7 @@ async function openOrder(id) {
       </div><div>${usd(i.unit_price_cents * i.qty)}</div></div>`).join("")}
       ${o.is_gift ? `<div class="item-row"><div>Gifted (no charge) <span class="muted" style="font-size:.85rem">· retail value ${usd(o.subtotal_cents)}</span></div><div>−${usd(o.discount_cents)}</div></div>` : ""}
       ${o.discount_cents && o.is_manual && !o.discount_code ? `<div class="item-row"><div>Discount</div><div>−${usd(o.discount_cents)}</div></div>` : ""}
-      ${o.discount_cents && !o.is_gift && !(o.is_manual && !o.discount_code) ? `<div class="item-row"><div>Discount: code ${esc(o.discount_code)} <span class="muted" style="font-size:.85rem">(${codeFrom.data?.kind === "promo" ? `promo code · <a href="discounts.html">Discounts</a>` : codeFrom.data?.kind === "affiliate" ? `influencer code · <a href="influencers.html">Influencers</a>` : `from ${orderLink(fromOrder)}`})</span></div><div>−${usd(o.discount_cents)}</div></div>` : ""}
+      ${o.discount_cents && !o.is_gift && !(o.is_manual && !o.discount_code) ? `<div class="item-row"><div>Discount: code ${esc(o.discount_code)} <span class="muted" style="font-size:.85rem">(${codeFrom.data?.kind === "promo" ? `promo code · <a href="discounts.html">Discounts</a>` : codeFrom.data?.kind === "affiliate" ? `influencer code · <a href="influencers.html">Influencers</a>` : codeFrom.data?.kind === "referral" || codeFrom.data?.kind === "free_twin" || o.referral_id ? `${codeFrom.data?.kind === "free_twin" ? "free twin" : "referral code"} · <a href="discounts.html#referrals">Referrals</a>` : `from ${orderLink(fromOrder)}`})</span></div><div>−${usd(o.discount_cents)}</div></div>` : ""}
       <div class="item-row"><div>Shipping</div><div>${o.shipping_cents ? usd(o.shipping_cents) : "Free"}</div></div>
       <div class="item-row"><div><strong>Total</strong></div><div><strong>${usd(o.total_cents)}</strong></div></div>
       <div style="margin-top:.5rem">${o.channel === "etsy" ? `<span class="muted" style="font-size:.9rem">Etsy order <strong>#${esc(o.external_order_id || "—")}</strong></span>${o.external_order_id ? ` <button type="button" class="btn btn-sm btn-ghost" id="copy-etsy">Copy Etsy #</button>` : ""}` : o.is_manual ? `<span class="muted" style="font-size:.9rem">Entered by hand · ${o.status === "pending_payment" ? "<strong>not paid yet</strong>" : `paid with <strong>${esc(o.payment_method || "—")}</strong>`}</span>` : stripeLink(o)}</div></div>
@@ -201,6 +202,7 @@ async function openOrder(id) {
       ? `Ordered through <strong>${esc(o.store.name)}</strong>'s link · <a href="influencers.html">Influencers</a>`
       : o.is_manual ? `Sold through <strong>${esc(o.store.name)}</strong> · <a href="stores.html">Stores</a>` : `Ordered through <strong>${esc(o.store.name)}</strong>'s QR code · <a href="stores.html">Stores</a>`}</p></div>` : ""}
     ${o.affiliate_id ? `<div><h3>Influencer code</h3><p>Used <strong>${esc(influencers[o.affiliate_id]?.name || "an influencer")}</strong>'s code <strong>${esc(o.discount_code || "")}</strong>${o.commission_cents != null ? ` · commission ${usd(o.commission_cents)}${PAID.includes(o.status) ? "" : " (only owed once paid)"}` : ""} · <a href="influencers.html">Influencers</a></p></div>` : ""}
+    ${o.referral_id ? `<div><h3>Referral</h3><p>${referrer && referrer.email === (o.email || "").trim().toLowerCase() ? `<strong>${esc(referrer.name)}</strong> used their own code` : `Came through <strong>${esc(referrer?.name || "a customer")}</strong>'s code`} <strong>${esc(o.discount_code || "")}</strong>${PAID.includes(o.status) ? "" : " (only counts once paid)"} · <a href="discounts.html#referrals">Referrals</a></p></div>` : ""}
     ${o.is_gift ? giftHTML(o) : ""}
     ${sent && o.channel !== "etsy" ? reviewHTML(o, review) : ""}
     ${codeHTML}
