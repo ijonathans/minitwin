@@ -198,9 +198,16 @@ body.has-savebar main { padding-bottom: 7rem; }
 .pa-body { grid-column: 1 / 3; }
 .pa-link { grid-column: 3 / 5; }
 .pa-actions { display: flex; flex-direction: column; gap: .5rem; align-items: stretch; }
+/* Gallery order buttons (2026-12-29) */
+.pa-move { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+.pa-move .pa-pos { grid-column: 1 / -1; font-size: .85rem; font-weight: 600; text-align: center; }
+.pa-move [data-act="top"] { grid-column: 1 / -1; }
+.pa-move .btn { min-height: 40px; }
+.pa-move .btn:disabled { opacity: .35; cursor: default; }
 @media (max-width: 980px) {
   .post-admin { grid-template-columns: 110px minmax(0, 1fr); }
-  .pa-actions { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; }
+  .pa-actions { grid-column: 1 / -1; flex-flow: row wrap; justify-content: space-between; align-items: center; }
+  .pa-move { display: flex; align-items: center; }
   .pa-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pa-body, .pa-link { grid-column: 1 / -1; }
 }

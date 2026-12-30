@@ -19,7 +19,7 @@
 
 <main><div class="container">
   <h1>Reviews &amp; Instagram</h1>
-  <p class="muted" style="margin-bottom:1rem">Posts here appear on the public <a href="../gallery.html" target="_blank">Gallery</a> page, and the first 4 appear on the Shop page. Lower "Order" numbers show first. Untick <strong>Visible</strong> to hide a post without deleting it.</p>
+  <p class="muted" style="margin-bottom:1rem">Posts here appear on the public <a href="../gallery.html" target="_blank">Gallery</a> page, in the order shown below. Use <strong>To top</strong>, <strong>↑</strong> and <strong>↓</strong> to move a post, then <strong>Save all changes</strong>. Untick <strong>Visible</strong> to hide a post without deleting it.</p>
 
   <div class="card-box home-spots" id="home-spots"></div>
 
@@ -122,11 +122,12 @@ async function removeStored(urls) {
 }
 const pathOf = url => { const m = (url || "").split(`/object/public/${BUCKET}/`)[1]; return m ? decodeURIComponent(m.split("?")[0]) : null; };
 
+const waiting = p => p.order_id && !p.active; // a customer's review that isn't approved yet
+
 async function load() {
   const { data, error } = await sb.from("community_posts").select("*, order:orders(id, order_number)").order("sort").order("created_at", { ascending: false });
   if (error) return toast(error.message);
   // Reviews customers sent from the review email (hidden until approved) go first.
-  const waiting = p => p.order_id && !p.active;
   posts = [...data.filter(waiting).sort((a, b) => b.created_at.localeCompare(a.created_at)), ...data.filter(p => !waiting(p))];
   draw(); drawSpots(); markDirty();
   const target = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
@@ -161,15 +162,47 @@ function draw() {
         <label class="fld">Type<select name="kind"><option value="instagram" ${p.kind === "instagram" ? "selected" : ""}>Instagram</option><option value="instagram_story" ${p.kind === "instagram_story" ? "selected" : ""}>Instagram Story</option><option value="review" ${p.kind === "review" ? "selected" : ""}>Review</option><option value="custom_order" ${p.kind === "custom_order" ? "selected" : ""}>Custom order</option></select></label>
         <label class="fld">Name or @handle<input name="author" maxlength="80" value="${esc(p.author || "")}"></label>
         <label class="fld">Stars<select name="rating"><option value="">None</option>${[5, 4, 3, 2, 1].map(n => `<option ${p.rating === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-        <label class="fld">Order<input name="sort" type="number" inputmode="numeric" value="${p.sort}"></label>
         <label class="fld">Home page<select name="featured_slot" ${photosOf(p).length ? "" : `disabled title="Add a photo first"`}><option value="">Not on home</option>${SPOT_LIST.map(n => `<option value="${n}" ${p.featured_slot === n ? "selected" : ""}>Spot ${n}</option>`).join("")}</select></label>
         <label class="fld pa-body">Quote or caption<textarea name="body" rows="2" maxlength="600">${esc(p.body || "")}</textarea></label>
         <label class="fld pa-link">Link<input name="link" type="url" maxlength="300" value="${esc(p.link || "")}" placeholder="https://..."></label>
         <label class="check"><input type="checkbox" name="active" ${p.active ? "checked" : ""}> Visible</label>
       </div>
-      <div class="pa-actions"><span class="unsaved-tag">Unsaved</span>
+      <div class="pa-actions"><span class="unsaved-tag">Unsaved</span><input type="hidden" name="sort" value="${p.sort}">
+        ${waiting(p) ? "" : `<div class="pa-move" role="group" aria-label="Move ${esc(p.author || "this post")}"><span class="pa-pos"></span>
+          <button type="button" class="btn btn-sm btn-green" data-act="top">To top</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-act="up" aria-label="Move up" title="Move up">↑</button><button type="button" class="btn btn-sm btn-ghost" data-act="down" aria-label="Move down" title="Move down">↓</button></div>`}
         <button type="button" class="btn btn-sm btn-ghost danger" data-act="delete">Delete</button></div>
     </article>`).join("") : `<p class="card-box muted">No posts yet. Add your first one above.</p>`;
+}
+
+// ---- Gallery order (2026-12-29): To top / up / down move the card here; the new order is saved with Save all changes ----
+const movable = () => $$(".post-admin").filter(el => el.querySelector(".pa-move"));
+const sortBox = el => el.querySelector("[name=sort]");
+function movePost(el, act) {
+  const list = movable(), i = list.indexOf(el);
+  if (act === "top" ? i < 1 : !list[i + (act === "up" ? -1 : 1)]) return;
+  if (act === "top") {
+    sortBox(el).value = Math.min(...list.map(x => Number(sortBox(x).value))) - 1;
+    list[0].before(el);
+  } else {
+    const other = list[i + (act === "up" ? -1 : 1)], v = sortBox(el).value;
+    sortBox(el).value = sortBox(other).value; sortBox(other).value = v;
+    act === "up" ? other.before(el) : other.after(el);
+  }
+  // Two posts with the same number would fall back to newest first, so keep the numbers strictly rising.
+  let last = -Infinity;
+  movable().forEach(x => { const n = Math.max(Number(sortBox(x).value), last + 1); sortBox(x).value = last = n; });
+  markDirty();
+  el.scrollIntoView({ block: "center" });
+  const b = el.querySelector(`[data-act="${act}"]`); (b.disabled ? el.querySelector(".pa-move button:not(:disabled)") : b)?.focus({ preventScroll: true });
+}
+function drawPositions() {
+  const list = movable(); let n = 0;
+  list.forEach((el, i) => {
+    el.querySelector(".pa-pos").textContent = el.querySelector("[name=active]").checked ? `Gallery #${++n}` : "Hidden";
+    el.querySelector('[data-act="top"]').disabled = el.querySelector('[data-act="up"]').disabled = i === 0;
+    el.querySelector('[data-act="down"]').disabled = i === list.length - 1;
+  });
 }
 
 // ---- unsaved edits + Save all ----
@@ -185,6 +218,7 @@ const changed = el => {
   return Object.keys(v).some(k => norm(v[k]) !== norm(p[k]));
 };
 function markDirty() {
+  drawPositions();
   let n = 0;
   $$(".post-admin").forEach(el => { const d = changed(el); el.classList.toggle("dirty", d); n += d; });
   $("#savebar").hidden = !n; document.body.classList.toggle("has-savebar", !!n);
@@ -277,6 +311,7 @@ requireAdmin().then(() => {
   });
   $("#rows").addEventListener("click", async e => {
     const act = e.target.dataset.act;
+    if (act === "top" || act === "up" || act === "down") return movePost(e.target.closest(".post-admin"), act);
     if (act === "home-photo") {
       const el = e.target.closest(".post-admin"), p = posts.find(x => String(x.id) === el.dataset.id), i = Number(e.target.closest(".pa-thumb").dataset.i);
       const url = photosOf(p)[i];

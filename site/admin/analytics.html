@@ -31,6 +31,12 @@
   .tbl td.wrap { white-space: normal; min-width: 220px; }
   .yes { color: var(--green); font-weight: 600; }
   .no { opacity: .35; }
+  .r-dates { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .4rem; font-size: .9rem; }
+  .r-dates input { width: auto; min-width: 0; min-height: 40px; padding: .35rem .55rem; background: #fff; font-size: .9rem; }
+  #range { flex-wrap: wrap; }
+  .r-on { border-color: var(--green) !important; box-shadow: 0 0 0 1px var(--green); }
+  .bars.many, .bars.many + .bars-x { gap: 2px; } .bars.many .b em { display: none; }
+  .tall { max-height: 620px; overflow: auto; }
 </style>
 </head>
 <body class="admin" hidden>
@@ -67,18 +73,25 @@
     </div>
   </section>
 
-  <h2>Visitors and sales</h2>
+  <div class="toolbar" id="visits" style="margin-bottom:.5rem">
+    <h2 style="margin:0">Visitors and sales</h2>
+    <span class="spacer"></span>
+    <span class="muted" id="updated" style="font-size:.85rem"></span>
+    <button class="btn btn-sm btn-ghost" id="refresh">Refresh</button>
+  </div>
   <div class="toolbar">
     <div class="filters" id="range" style="margin:0">
       <button class="chip" data-h="24" aria-pressed="false">Last 24 hours</button>
       <button class="chip" data-h="168" aria-pressed="true">Last 7 days</button>
       <button class="chip" data-h="720" aria-pressed="false">Last 30 days</button>
+      <button class="chip" data-k="year" aria-pressed="false">This year</button>
+      <button class="chip" data-k="all" aria-pressed="false">All time</button>
     </div>
-    <span class="spacer"></span>
-    <span class="muted" id="updated" style="font-size:.85rem"></span>
-    <button class="btn btn-sm btn-ghost" id="refresh">Refresh</button>
+    <select id="r-month" aria-label="Pick a month"><option value="">Pick a month</option></select>
+    <form class="r-dates" id="r-dates"><input type="date" name="from" aria-label="From date" required><span>to</span><input type="date" name="to" aria-label="To date" required><button class="btn btn-sm btn-ghost">Show</button></form>
   </div>
-  <p class="muted" style="margin:-.25rem 0 1.25rem;font-size:.9rem">Counts real browsers on the public site (known bots and your own signed-in browser are left out). A "visitor" is one browser, so the same person on phone and laptop counts twice. Tracking started when this page was added; earlier visits aren't here.</p>
+  <p id="r-label" style="margin:-.25rem 0 .5rem;font-weight:600" aria-live="polite"></p>
+  <p class="muted" style="margin:0 0 1.25rem;font-size:.9rem">Counts real browsers on the public site (known bots and your own signed-in browser are left out). A "visitor" is one browser, so the same person on phone and laptop counts twice. <span id="r-since">Tracking started when this page was added; earlier visits aren't here.</span></p>
 
   <div class="stats">
     <div class="stat"><b id="k-visitors">–</b><span>Visitors</span><small id="k-views"></small></div>
@@ -95,7 +108,7 @@
 
   <h2>Recent orders</h2>
   <p class="muted" style="margin:-.4rem 0 .75rem;font-size:.9rem">Every order paid in this period, newest first: website, Etsy and manual sales. Gifts are listed but not counted in the numbers above. Click an order number to open it.</p>
-  <div class="tbl-wrap" style="margin-bottom:1.5rem"><table class="tbl">
+  <div class="tbl-wrap tall" style="margin-bottom:1.5rem"><table class="tbl">
     <thead><tr><th>Order</th><th>Paid</th><th>Items</th><th>Total</th><th>Sold on</th><th>Status</th></tr></thead>
     <tbody id="recent-orders"><tr class="empty-row"><td colspan="6">Loading…</td></tr></tbody>
   </table></div>
@@ -106,7 +119,7 @@
     <button class="chip" data-c="open" aria-pressed="true">Has items</button>
     <button class="chip" data-c="all" aria-pressed="false">All with a cart</button>
   </div></div>
-  <div class="tbl-wrap"><table class="tbl">
+  <div class="tbl-wrap tall"><table class="tbl">
     <thead><tr><th>Last seen</th><th>Items in cart</th><th>Qty</th><th>Value</th><th>Checkout</th><th>Clicked Pay</th><th>Ordered</th><th>From</th><th>Device</th></tr></thead>
     <tbody id="carts"><tr class="empty-row"><td colspan="9">Loading…</td></tr></tbody>
   </table></div>
@@ -125,8 +138,35 @@
 <script src="2026-12-26-profit.js"></script>
 <script>
 const PAID = ["paid", "printing", "shipped", "complete"];
-const MAX_ROWS = 20000;
-let hours = 168, cartView = "open", names = {}, data = { events: [], orders: [] };
+const MAX_ROWS = 100000;
+// ---- Period (2026-12-29): { h } = the last h hours, { k: "year" | "all" }, { ym: "2026-12" } or { from, to } (dates, both included). Times are this computer's. ----
+let sel = { h: 168 }, period = null, firstData = null, loadNo = 0;
+const dayStart = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const parseDay = v => { const [y, m, d] = v.split("-").map(Number); return new Date(y, m - 1, d); };
+const dateText = d => d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+function periodOf(x) { // -> { from, to (not included), label }; null = no limit
+  const now = new Date();
+  if (x.h) return { from: new Date(now - x.h * 3600e3), to: null, label: x.h === 24 ? "Last 24 hours" : `Last ${x.h / 24} days` };
+  if (x.k === "year") return { from: new Date(now.getFullYear(), 0, 1), to: null, label: `${now.getFullYear()} so far` };
+  if (x.k === "all") return { from: null, to: null, label: "All time" };
+  if (x.ym) { const [y, m] = x.ym.split("-").map(Number), from = new Date(y, m - 1, 1), to = new Date(y, m, 1);
+    return { from, to, label: from.toLocaleDateString([], { month: "long", year: "numeric" }) + (to > now ? " so far" : "") }; }
+  const from = parseDay(x.from), last = parseDay(x.to);
+  return { from, to: addDays(last, 1), label: x.from === x.to ? dateText(from) : `${dateText(from)} to ${dateText(last)}` };
+}
+// Chart bars: by hour up to 2 days, by day up to 2 months, by week up to 9 months, then by month.
+function bucketsOf(p) {
+  const now = new Date(), end = p.to && p.to < now ? p.to : now, begin = sel.k && firstData ? new Date(Math.max(p.from || 0, firstData)) : p.from || now, days = (end - begin) / 864e5;
+  const unit = days <= 2 ? "hour" : days <= 62 ? "day" : days <= 275 ? "week" : "month";
+  const next = { hour: d => new Date(d.getTime() + 3600e3), day: d => addDays(d, 1), week: d => addDays(d, 7), month: d => new Date(d.getFullYear(), d.getMonth() + 1, 1) }[unit];
+  let t = unit === "hour" ? new Date(new Date(begin).setMinutes(0, 0, 0)) : unit === "day" ? dayStart(begin) : unit === "week" ? addDays(dayStart(begin), -((begin.getDay() + 6) % 7)) : new Date(begin.getFullYear(), begin.getMonth(), 1);
+  if (sel.h) t = next(t); // "last 7 days" = 7 bars ending now, without the part-day at the start
+  const out = [];
+  while (t < end) { out.push({ t, v: new Set(), n: 0, rev: 0 }); t = next(t); }
+  return { unit, list: out };
+}
+let cartView = "open", names = {}, data = { events: [], orders: [] };
 
 const pct = (a, b) => b ? `${Math.round(a / b * 100)}%` : "–";
 const isCheckout = p => /^\/checkout\/?$/.test(p || "");
@@ -149,11 +189,11 @@ const listHTML = (pairs, empty = "Nothing yet.") => pairs.length
 const countBy = (arr, key) => { const m = new Map(); for (const x of arr) { const k = key(x); if (k != null) m.set(k, (m.get(k) || 0) + 1); } return m; };
 const sorted = m => [...m.entries()].sort((a, b) => b[1] - a[1]);
 
-async function fetchAll(since) {
+async function fetchAll(p) {
   const rows = [];
   for (let from = 0; from < MAX_ROWS; from += 1000) {
-    const { data, error } = await sb.from("site_events").select("*").gte("created_at", since)
-      .order("created_at", { ascending: true }).range(from, from + 999);
+    const { data, error } = await within(sb.from("site_events").select("*"), "created_at", p)
+      .order("created_at", { ascending: true }).order("id").range(from, from + 999);
     if (error) throw error;
     rows.push(...data);
     if (data.length < 1000) break;
@@ -161,21 +201,29 @@ async function fetchAll(since) {
   return rows;
 }
 
+const within = (q, col, p) => { if (p.from) q = q.gte(col, p.from.toISOString()); if (p.to) q = q.lt(col, p.to.toISOString()); return q; };
+
 async function load() {
+  const no = ++loadNo, p = periodOf(sel);
   $("#refresh").disabled = true;
-  const since = new Date(Date.now() - hours * 3600e3).toISOString();
+  $("#r-label").textContent = `${p.label}: loading…`;
   try {
     const [events, orders, products] = await Promise.all([
-      fetchAll(since),
-      sb.from("orders").select("id, order_number, status, total_cents, paid_at, is_gift, is_manual, channel, payment_method, order_items(product_name, qty)").gte("paid_at", since).in("status", PAID).order("paid_at", { ascending: false }),
+      fetchAll(p),
+      within(sb.from("orders").select("id, order_number, status, total_cents, paid_at, is_gift, is_manual, channel, payment_method, order_items(product_name, qty)"), "paid_at", p).in("status", PAID).order("paid_at", { ascending: false }),
       sb.from("products").select("id, name"),
     ]);
+    if (no !== loadNo) return; // another period was picked meanwhile
     if (orders.error) throw orders.error;
     names = Object.fromEntries((products.data || []).map(p => [p.id, p.name]));
-    data = { events, orders: orders.data };
+    data = { events, orders: orders.data }; period = p;
+    if (events.length >= MAX_ROWS) toast(`Only the first ${MAX_ROWS.toLocaleString()} events of this period are counted. Pick a shorter one.`);
     draw();
+    $("#r-label").textContent = p.label;
     $("#updated").textContent = `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   } catch (e) {
+    if (no !== loadNo) return;
+    $("#r-label").textContent = `${p.label}: could not load`;
     toast(e.message || "Could not load analytics");
     $("#carts").innerHTML = `<tr class="empty-row"><td colspan="9">${esc(e.message || "Could not load analytics")}</td></tr>`;
     $("#recent-orders").innerHTML = `<tr class="empty-row"><td colspan="6">${esc(e.message || "Could not load orders")}</td></tr>`;
@@ -224,20 +272,19 @@ function draw() {
     <div class="f-bar"><i style="width:${Math.round(n / top * 100)}%"></i></div>
     <span class="f-n">${n}${i ? `<small>${pct(n, steps[i - 1][1])} of previous</small>` : ""}</span></div>`).join("");
 
-  // visitors over time (hourly for 24h, daily otherwise)
-  const hourly = hours <= 24, slots = hourly ? 24 : hours / 24, now = new Date();
-  const start = new Date(now); hourly ? start.setMinutes(0, 0, 0) : start.setHours(0, 0, 0, 0);
-  const step = hourly ? 3600e3 : 864e5;
-  const buckets = Array.from({ length: slots }, (_, i) => ({ t: new Date(start.getTime() - (slots - 1 - i) * step), v: new Set() }));
-  for (const e of ev) {
-    const t = new Date(e.created_at).getTime(), i = Math.floor((t - buckets[0].t.getTime()) / step);
-    if (i >= 0 && i < slots) buckets[i].v.add(e.visitor_id);
-  }
+  // visitors over time; hover a bar for its paid orders and revenue
+  const { unit, list: buckets } = bucketsOf(period), slots = buckets.length;
+  const bucketAt = when => { const t = new Date(when); for (let i = slots - 1; i >= 0; i--) if (t >= buckets[i].t) return buckets[i]; };
+  for (const e of ev) bucketAt(e.created_at)?.v.add(e.visitor_id);
+  for (const o of sales) { const b = bucketAt(o.paid_at); if (b) { b.n++; b.rev += o.total_cents || 0; } }
+  const short = d => d.toLocaleDateString([], { month: "short", day: "numeric" });
+  const name = d => unit === "hour" ? d.toLocaleTimeString([], { hour: "numeric" }) : unit === "month" ? d.toLocaleDateString([], { month: "short", year: "2-digit" }) : short(d);
   const maxB = Math.max(1, ...buckets.map(b => b.v.size));
-  $("#chart-title").textContent = hourly ? "Visitors per hour" : "Visitors per day";
-  $("#bars").innerHTML = buckets.map(b => `<div class="b" title="${b.v.size} visitor${b.v.size === 1 ? "" : "s"}">${b.v.size ? `<em>${b.v.size}</em>` : ""}<i style="height:${b.v.size / maxB * 100}%"></i></div>`).join("");
+  $("#chart-title").textContent = `Visitors per ${unit}`;
+  $("#bars").classList.toggle("many", slots > 31);
+  $("#bars").innerHTML = buckets.map(b => `<div class="b" title="${esc(`${unit === "week" ? "Week of " : ""}${name(b.t)}: ${b.v.size} visitor${b.v.size === 1 ? "" : "s"}, ${b.n} paid order${b.n === 1 ? "" : "s"}${b.n ? `, ${usd(b.rev)}` : ""}`)}">${b.v.size ? `<em>${b.v.size}</em>` : ""}<i style="height:${b.v.size / maxB * 100}%"></i></div>`).join("");
   const every = Math.ceil(slots / 8);
-  $("#bars-x").innerHTML = buckets.map((b, i) => `<span>${i % every ? "" : hourly ? b.t.toLocaleTimeString([], { hour: "numeric" }) : b.t.toLocaleDateString([], { month: "short", day: "numeric" })}</span>`).join("");
+  $("#bars-x").innerHTML = buckets.map((b, i) => `<span${slots > 12 ? ' style="overflow:visible"' : ""}>${i % every ? "" : name(b.t)}</span>`).join("");
 
   // carts: latest snapshot per visitor
   // Paying empties the cart, so for people who ordered we keep the last cart they had before the thank-you page (2026-12-25).
@@ -348,16 +395,36 @@ function profitEvents() {
 requireAdmin().then(() => {
   profitEvents();
   loadProfit().then(() => { if (location.hash === "#profit") $("#profit").scrollIntoView(); });
-  $("#range").addEventListener("click", e => {
-    const h = Number(e.target.dataset.h); if (!h) return;
-    hours = h; $$("#range .chip").forEach(c => c.setAttribute("aria-pressed", c === e.target)); load();
+  const pick = next => { // one of: chip, month, dates
+    sel = next; const f = $("#r-dates").elements;
+    $$("#range .chip").forEach(c => c.setAttribute("aria-pressed", next.h ? Number(c.dataset.h) === next.h : !!next.k && c.dataset.k === next.k));
+    $("#r-month").value = next.ym || ""; $("#r-month").classList.toggle("r-on", !!next.ym);
+    if (!next.from) f.from.value = f.to.value = "";
+    [f.from, f.to].forEach(i => i.classList.toggle("r-on", !!next.from)); load();
+  };
+  $("#range").addEventListener("click", e => { const { h, k } = e.target.dataset; if (h) pick({ h: Number(h) }); else if (k) pick({ k }); });
+  $("#r-month").addEventListener("change", e => pick(e.target.value ? { ym: e.target.value } : { h: 168 }));
+  $("#r-dates").addEventListener("submit", e => {
+    e.preventDefault(); const f = e.target.elements; let from = f.from.value, to = f.to.value;
+    if (!from || !to) return toast("Pick both dates");
+    if (from > to) [from, to] = [to, from];
+    f.from.value = from; f.to.value = to; pick({ from, to });
+  });
+  // Months to choose from: this one back to the first visit or paid order. Then the first load.
+  const first = (t, col) => sb.from(t).select(col).not(col, "is", null).order(col).limit(1).then(({ data }) => data?.[0] ? new Date(data[0][col]) : null);
+  Promise.all([first("site_events", "created_at"), first("orders", "paid_at")]).catch(() => []).then(([ev, ord]) => {
+    if (ev) $("#r-since").textContent = `Visitors are counted since ${dateText(ev)}; earlier visits aren't here.`;
+    const now = new Date(), start = new Date(Math.min(...[ev, ord, now].filter(Boolean)));
+    firstData = start; // "This year" and "All time" charts start here, not at empty months
+    for (let d = new Date(now.getFullYear(), now.getMonth(), 1); d >= new Date(start.getFullYear(), start.getMonth(), 1); d = new Date(d.getFullYear(), d.getMonth() - 1, 1))
+      $("#r-month").add(new Option(d.toLocaleDateString([], { month: "long", year: "numeric" }), `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`));
+    load();
   });
   $("#cart-filter").addEventListener("click", e => {
     const c = e.target.dataset.c; if (!c) return;
     cartView = c; $$("#cart-filter .chip").forEach(x => x.setAttribute("aria-pressed", x === e.target)); draw();
   });
   $("#refresh").addEventListener("click", () => { load(); loadProfit(); });
-  load();
 });
 </script>
 </body>

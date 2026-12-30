@@ -266,7 +266,7 @@ h2 { font-size: clamp(1.7rem, 3.4vw, 2.4rem); }
 .btn-link:hover { background: none; color: var(--clay); }
 
 /* Header: frosted, thin */
-.header { background: rgba(250,247,241,.85); backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid var(--line); box-shadow: none !important; }
+.header { background: rgba(250,247,241,.85); backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid var(--line); }
 .header .container { height: 68px; }
 .logo img { height: 38px; }
 .nav { gap: 2.25rem; }
@@ -915,3 +915,19 @@ body.lb-open { overflow: hidden; }
 .twin-nav { position: absolute; top: calc(50% - 28px); width: 46px; height: 46px; border-radius: 50%; border: 0; background: var(--surface, #fff); color: var(--green); font: 400 1.8rem/44px var(--sans); padding: 0; cursor: pointer; box-shadow: 0 3px 14px rgba(24,62,44,.28); z-index: 1; }
 .twin-nav.is-prev { left: -12px; } .twin-nav.is-next { right: -12px; }
 @media (hover: none) { .twin-nav { display: none; } }
+
+/* Floating menu bar (2026-12-29): a rounded bar that hovers over every page and stays while you scroll.
+   On the home page the hero photo runs behind it. */
+:root { --bar-h: 64px; --bar-gap: .75rem; }
+html:has(.header) { scroll-padding-top: calc(var(--bar-h) + 2rem); } /* links like faq.html#shipping stop below the bar */
+.header, .header:has(+ main) { top: var(--bar-gap); height: var(--bar-h); width: min(100% - 2.5rem, var(--max)); margin: var(--bar-gap) auto 0; border: 1px solid var(--line); border-radius: 999px;
+  background: rgba(250,247,241,.9); box-shadow: 0 8px 28px rgba(24,62,44,.13); }
+.header .container { width: 100%; height: 100%; padding: 0 1.1rem 0 1.5rem; }
+.header:has(+ main > .hero-slides:first-child) { margin-bottom: calc(-1 * (var(--bar-h) + var(--bar-gap))); }
+@media (min-aspect-ratio: 1/1) { .hero-slides .container { min-height: clamp(560px, calc(100svh - var(--promo-h, 0px)), 1600px); padding-top: calc(var(--bar-h) + 2.5rem); } }
+@media (max-width: 767px) {
+  .header, .header:has(+ main) { width: calc(100% - 1.5rem); }
+  .header .container { padding: 0 .6rem 0 1.1rem; }
+  .nav { top: calc(100% + .5rem); gap: 0; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; box-shadow: 0 14px 34px rgba(24,62,44,.18); }
+  .nav a:first-child { border-top: 0; }
+}
