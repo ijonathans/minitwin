@@ -426,3 +426,17 @@ a.stat:hover { border-color: var(--green); }
 .ref-bar i { display: block; height: 100%; background: var(--green); border-radius: 99px; }
 .ref-reward { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem; padding: .6rem .75rem; border-radius: 10px; background: #F1F6DA; }
 .ref .row-actions { justify-content: flex-start; }
+
+/* ---------- Product types (2026-12-30): tick one or more ---------- */
+.f-brand { grid-column: 1 / -1; min-width: 0; }
+.type-label { display: block; margin-bottom: .35rem; font: 600 .72rem/1.2 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: #55695c; }
+.type-label .muted { font-weight: 400; letter-spacing: 0; text-transform: none; }
+.type-row { display: flex; flex-wrap: wrap; gap: .45rem; }
+.type-row .type-pill, .type-row .type-more { display: inline-flex; flex-direction: row; align-items: center; gap: .4rem; min-height: 40px; padding: .35rem .85rem; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--green); font: 500 .92rem/1 var(--sans); cursor: pointer; }
+.type-row .type-pill:has(:checked) { background: var(--green); border-color: var(--green); color: var(--chalk); }
+.type-row .type-pill input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: var(--ball); }
+.type-pill:has(:focus-visible) { outline: 2px solid var(--clay); outline-offset: 2px; }
+.type-row .type-more { border-style: dashed; color: #55695c; }
+@media (min-width: 981px) { .prod-fields .f-name { grid-column: span 2; } }
+#add-product { grid-template-columns: minmax(0, 1fr); } /* fits phones */
+#add-product .check { white-space: normal; flex-shrink: 1; min-width: 0; }

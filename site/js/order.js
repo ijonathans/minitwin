@@ -36,7 +36,7 @@
         <a class="store-tile" href="${href}">
           <img src="${esc(src)}" alt="${esc(p.name)}, handmade mini racquet keychain" loading="${i < 4 ? "eager" : "lazy"}" decoding="async" width="800" height="1000"></a>
         <div class="store-info">
-          <div class="store-meta"><span>${esc(isCustom(p) ? "Any racquet" : p.brand || "")}</span><strong>${money(p.price)}</strong></div>
+          <div class="store-meta"><span>${esc(isCustom(p) ? "Any racquet" : typeText(p))}</span><strong>${money(p.price)}</strong></div>
         </div>
         ${btn}
       </article>`;
@@ -76,7 +76,7 @@
     if (!picker || current?.id !== p.id) { if (picker) picker.reset(); qty = 1; }
     current = p;
     $("pm-photo").src = (p.images && p.images[0]) || p.img || "";
-    $("pm-type").textContent = p.brand || "";
+    $("pm-type").textContent = typeText(p);
     $("pm-name").textContent = p.name;
     $("pm-link").href = `product.html?p=${encodeURIComponent(slugify(p.name))}`;
     picker.draw(); price(); $("pm-msg").hidden = true;

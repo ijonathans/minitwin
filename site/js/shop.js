@@ -32,7 +32,7 @@ function cardHTML(p) {
   return `<article class="card" data-id="${p.id}">
     ${mediaHTML(p)}
     <div class="card-body">
-      <span class="card-brand">${p.brand}</span>
+      <span class="card-brand">${escH(typeText(p))}</span>
       <h3 class="card-title">${p.name}</h3>
       ${p.note ? `<p class="notice">${escAttr(p.note)}</p>` : ""}
       ${variants}
@@ -46,7 +46,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const full = grid.dataset.mode === "shop";
 
   const render = brand => {
-    const list = PRODUCTS.filter(p => full ? (brand === "All" || p.brand === brand) : p.featured).slice(0, full ? undefined : 6);
+    const list = PRODUCTS.filter(p => full ? (brand === "All" || typesOf(p).includes(brand)) : p.featured).slice(0, full ? undefined : 6);
     grid.innerHTML = list.map(p => cardHTML(p)).join("");
   };
 

@@ -81,7 +81,7 @@
     document.title = `${p.name} · MINI TWIN`;
     $("pp-crumb").textContent = p.name;
     $("pp-name").textContent = p.name;
-    $("pp-type").textContent = isCustom(p) ? "Any racquet" : (p.brand || "");
+    $("pp-type").textContent = isCustom(p) ? "Any racquet" : typeText(p);
     $("pp-note").textContent = p.note || ""; $("pp-note").hidden = !p.note || isCustom(p);
     $("pp-racquet-box").hidden = !isCustom(p);
     if (!isCustom(p)) $("pp-match").hidden = true;

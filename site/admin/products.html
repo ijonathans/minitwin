@@ -27,9 +27,9 @@
   <form class="form card-box" id="add-product">
     <div class="form-2">
       <label>Name<input name="name" required placeholder="e.g. Gravity Twin"></label>
-      <label>Type<input name="brand" required placeholder="Spin, Control, Power or Custom" list="brand-list"></label>
       <label>Price ($)<input name="price" type="number" min="0" step="0.01" required value="25"></label>
     </div>
+    <div class="f-brand" id="add-types"></div>
     <div class="form-2">
       <label>Photos (up to 8, first = main; resized automatically)<input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required></label>
       <label>Note shown on the shop card (optional)<input name="note"></label>
@@ -40,7 +40,6 @@
       <label class="check"><input type="checkbox" name="for_sale"> For sale (untick = still shown on Racquets, but "Add to bag" is turned off)</label></div>
     <button class="btn btn-green">Add product</button>
   </form>
-  <datalist id="brand-list"></datalist>
 
   <h2>Swatches</h2>
   <p class="muted" style="margin-bottom:1rem">The string and grip colors customers see, as swatches. Tap <strong>×</strong> to remove a color or <strong>+ Add</strong> to add one; changes go live right away. Past orders keep their colors. Hidden colors (Visible unticked) and renaming, ordering and finishes are in Options below.</p>
@@ -94,6 +93,31 @@ const imgSrc = p => /^https?:\/\//.test(p || "") ? p : `../${p || ""}`;
 const cents = v => Math.round(parseFloat(v || 0) * 100);
 const slug = s => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
+// ---------- Types (2026-12-30): tick one or more. Saved in products.brand as "Spin, Power"; the site shows "Spin & Power" ----------
+const TYPES = ["Spin", "Control", "Power", "Custom"]; // plus any other type already in use or added with "+ Other"
+const splitTypes = v => String(v || "").split(",").map(t => t.trim()).filter(Boolean);
+const typeBoxes = v => { const on = splitTypes(v); return `${TYPES.map(t => `<label class="type-pill"><input type="checkbox" value="${esc(t)}" ${on.includes(t) ? "checked" : ""}>${esc(t)}</label>`).join("")}<button type="button" class="type-more">+ Other</button>`; };
+const typePicker = (v, who) => `<span class="type-label">Type <span class="muted">(pick one or more)</span></span><div class="type-row" role="group" aria-label="Type${who ? ` of ${esc(who)}` : ""}">${typeBoxes(v)}</div><input type="hidden" name="brand" value="${esc(v)}">`;
+const drawTypes = box => { $(".type-row", box).innerHTML = typeBoxes($("[name=brand]", box).value); };
+function setTypes(box, list) {
+  const el = $("[name=brand]", box); el.value = TYPES.filter(t => list.includes(t)).join(", ");
+  drawTypes(box); el.dispatchEvent(new Event("input", { bubbles: true })); // marks the product as unsaved
+}
+document.addEventListener("change", e => {
+  if (!e.target.matches(".type-pill input")) return;
+  const box = e.target.closest(".f-brand"), t = e.target.value; let list = $$(".type-pill input:checked", box).map(i => i.value);
+  if (e.target.checked) list = t === "Custom" ? ["Custom"] : list.filter(x => x !== "Custom"); // Custom stands alone
+  setTypes(box, list); $$(".type-pill input", box).find(i => i.value === t)?.focus();
+});
+document.addEventListener("click", e => {
+  if (!e.target.matches(".type-more")) return;
+  const box = e.target.closest(".f-brand"), t = (prompt("New type (for example Comfort):") || "").replace(/[,<>&"]/g, " ").replace(/\s+/g, " ").trim().slice(0, 30);
+  if (!t) return;
+  const same = TYPES.find(x => x.toLowerCase() === t.toLowerCase()) || t;
+  if (!TYPES.includes(same)) { TYPES.splice(-1, 0, same); $$(".f-brand").forEach(drawTypes); }
+  setTypes(box, same === "Custom" ? ["Custom"] : [...splitTypes($("[name=brand]", box).value).filter(x => x !== "Custom"), same]);
+});
+
 // ---------- Unsaved edits ----------
 // Remember edited rows so a re-render (after adding a product or closing photos) never loses them.
 function snapshotDirty(listSel) {
@@ -105,6 +129,7 @@ function restoreDirty(listSel, snap) {
   Object.entries(snap).forEach(([id, vals]) => {
     const row = $(`${listSel} [data-id="${CSS.escape(id)}"]`); if (!row) return;
     Object.entries(vals).forEach(([n, v]) => { const i = $(`[name="${n}"]`, row); if (i) i.type === "checkbox" ? (i.checked = v) : (i.value = v); });
+    if ($(".type-row", row)) drawTypes(row);
     row.classList.add("dirty");
   });
   updateSaveBar();
@@ -122,7 +147,8 @@ async function loadProducts() {
   if (error) return toast(error.message);
   const keep = snapshotDirty("#p-rows");
   PRODUCTS_ADMIN = data;
-  $("#brand-list").innerHTML = [...new Set(data.map(p => p.brand))].map(b => `<option value="${esc(b)}">`).join("");
+  data.flatMap(p => splitTypes(p.brand)).forEach(t => { if (!TYPES.includes(t)) TYPES.splice(-1, 0, t); });
+  const adding = $("#add-types"); adding.innerHTML ? drawTypes(adding) : adding.innerHTML = typePicker("");
   $("#p-rows").innerHTML = data.map(p => {
     const n = (p.images || []).length || 1;
     return `<article class="prod" data-id="${esc(p.id)}">
@@ -132,9 +158,9 @@ async function loadProducts() {
     </div>
     <div class="prod-fields">
       <label class="fld f-name">Name<input name="name" value="${esc(p.name)}"></label>
-      <label class="fld f-brand">Type<input name="brand" value="${esc(p.brand)}" list="brand-list"></label>
       <label class="fld f-price">Price ($)<input name="price" type="number" min="0" step="0.01" inputmode="decimal" value="${(p.price_cents / 100).toFixed(2)}"></label>
       <label class="fld f-sort">Order<input name="sort" type="number" inputmode="numeric" value="${p.sort}"></label>
+      <div class="f-brand">${typePicker(p.brand, p.name)}</div>
       <label class="fld f-note">Note on shop card<input name="note" value="${esc(p.note || "")}" placeholder="Optional"></label>
       <label class="fld f-keys" title="Real racquet names shoppers might search for. Used only for matching on the Racquets search and the Custom page; never shown.">Search keywords <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">(hidden, commas between)</span><input name="keywords" maxlength="300" value="${esc(p.keywords || "")}" placeholder="${p.id === "custom-twin" ? "Not needed for Custom" : "e.g. Defyer, Wilson Defyer, DFX"}"></label>
       <div class="f-toggles">
@@ -303,7 +329,7 @@ requireAdmin().then(() => {
     for (const row of dirtyRows()) {
       let res;
       if (row.matches(".prod")) {
-        if (!val(row, "name").trim() || !val(row, "brand").trim()) { errors.push("A product needs a name and type"); continue; }
+        if (!val(row, "name").trim() || !val(row, "brand").trim()) { errors.push("A product needs a name and at least one type"); continue; }
         res = await sb.from("products").update({
           name: val(row, "name").trim(), brand: val(row, "brand").trim(), price_cents: cents(val(row, "price")),
           sort: parseInt(val(row, "sort")) || 0, featured: val(row, "featured"), requires_photo: val(row, "requires_photo"),
@@ -398,6 +424,7 @@ requireAdmin().then(() => {
   $("#add-product").addEventListener("submit", async e => {
     e.preventDefault();
     const f = new FormData(e.target), files = [...e.target.querySelector("[name=images]").files], btn = e.target.querySelector(".btn");
+    if (!f.get("brand")) return toast("Pick at least one type");
     if (!files.length) return toast("Add at least one photo");
     if (files.length > MAX_PHOTOS) return toast(`Up to ${MAX_PHOTOS} photos per product`);
     const id = `${slug(f.get("brand"))}-${slug(f.get("name"))}`;
@@ -411,7 +438,7 @@ requireAdmin().then(() => {
         sort: (document.querySelectorAll("#p-rows tr").length + 1) * 10,
       });
       if (error) throw error.code === "23505" ? new Error("A product with that type + name already exists") : error;
-      toast("Product added"); e.target.reset(); loadProducts();
+      toast("Product added"); e.target.reset(); setTypes($("#add-types"), []); loadProducts();
     } catch (err) { toast(err.message); }
     btn.disabled = false; btn.textContent = "Add product";
   });

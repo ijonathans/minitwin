@@ -36,7 +36,7 @@ const slugify = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[\
 // ALL_PRODUCTS = every visible product in Admin → Products order (the Racquets page); PRODUCTS = the ones that can be bought.
 
 // PRODUCTS = what can be bought. SHOWCASE = racquets shown as photos only ("For sale" unticked in Admin → Products).
-// "brand" holds the play style: Spin, Control, Power or Custom. Same racquets, order and photos as the live list (2026-12-24).
+// "brand" holds the play style: Spin, Control, Power or Custom, or several with commas: "Spin, Power" (2026-12-30). Same racquets, order and photos as the live list (2026-12-24).
 const PHOTO_BASE = "https://txlqioqdekesxbgqdosp.supabase.co/storage/v1/object/public/product-images/";
 const SHOWCASE = [];
 const PRODUCTS = [
@@ -67,7 +67,9 @@ const ALL_PRODUCTS = [...PRODUCTS, ...SHOWCASE];
 // Filter chips in a fixed order: All, Spin, Control, Power, then anything else, Custom last.
 const TYPE_ORDER = ["Spin", "Control", "Power"];
 const typeRank = t => t === "Custom" ? 999 : (TYPE_ORDER.indexOf(t) + 1 || 500);
-const typeList = () => ["All", ...[...new Set(PRODUCTS.map(p => p.brand))].sort((a, b) => typeRank(a) - typeRank(b))];
+const typesOf = p => String(p.brand || "").split(",").map(t => t.trim()).filter(Boolean);
+const typeText = p => { const t = typesOf(p); return t.length > 1 ? `${t.slice(0, -1).join(", ")} & ${t.at(-1)}` : t[0] || ""; }; // "Spin & Power"
+const typeList = () => ["All", ...[...new Set(PRODUCTS.flatMap(typesOf))].sort((a, b) => typeRank(a) - typeRank(b))];
 const BRANDS = typeList();
 
 // Pages draw racquets through whenCatalog(draw): it waits for the live list so old photos never flash first (2026-12-24).
