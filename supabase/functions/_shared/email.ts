@@ -260,7 +260,7 @@ const nOrders = (n: number) => `${n} order${n === 1 ? "" : "s"}`;
 
 export function referralCode(o: { name: string; code: string; percent: number; target: number }, site: string) {
   const first = firstName(o.name), url = `${site}/order.html?code=${encodeURIComponent(o.code)}`;
-  const intro = "Thank you for telling people about MINI TWIN. Word of mouth means a lot to a small shop like mine, so here is your own code to share.";
+  const intro = "Thank you for telling people about MINI TWIN. Here is your own code to share.";
   const deal = `Your friends get ${o.percent}% off, on any racquet they like. After ${nOrders(o.target)} with your code, your next Mini Twin is free.`;
   const rules = "Your own orders count too, just without the discount. When you reach the free twin, I'll email you a code for it. You only pay shipping.";
   const post = "If you share the code online, please mention that you earn free twins with it.";
