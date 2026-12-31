@@ -1,7 +1,8 @@
 // Product page (product.html?p=<slug of the product name>, 2026-12-08).
 // Photos, then the string + grip picker (js/2026-12-10-options-picker.js: Hybrid, string colors, grip brand,
 // grip color, Other, finish). The Custom Mini Racquet also asks "Which racquet?" and shows the order photos.
-// Requires products.js, cart.js and 2026-12-10-options-picker.js.
+// Racquets listed in js/2026-12-30-color-preview.js also get a live color preview: picking a color shows it on the racquet.
+// Requires products.js, cart.js, 2026-12-10-options-picker.js and 2026-12-30-color-preview.js.
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -9,6 +10,7 @@
   const isCustom = p => p && p.id === "custom-twin";
   let qty = 1;
   let picker; // string + grip choices (created on DOMContentLoaded)
+  let preview = null, previewFor = null, lastPicks = {}; // live color preview (2026-12-30)
 
   // Photos for the Custom Mini Racquet (files in site/img): full file, an 800px copy for phones, and a thumbnail.
   const CUSTOM_PHOTOS = [
@@ -39,15 +41,56 @@
   function drawMedia(p) {
     const pics = isCustom(p) ? CUSTOM_PHOTOS
       : ((p.images && p.images.length) ? p.images : [p.img]).filter(Boolean).map((src, i) => ({ src, alt: `${p.name}, handmade mini racquet keychain${i ? ` (photo ${i + 1})` : ""}` }));
-    const main = $("pp-main");
-    const show = i => { const x = pics[i];
+    const main = $("pp-main"), hasPreview = !!COLOR_PREVIEWS[p.id];
+    if (previewFor !== p.id) { preview = null; previewFor = p.id; showPreview(false); }
+    const show = i => { const x = pics[i]; keepPlace(() => showPreview(false));
       main.srcset = x.mid ? `${x.mid} 800w, ${x.src} ${x.w || 1200}w` : ""; main.sizes = "(min-width: 900px) 640px, 100vw";
       main.src = x.src; main.alt = x.alt;
-      $("pp-thumbs").querySelectorAll("button").forEach((b, k) => b.setAttribute("aria-current", k === i)); };
-    $("pp-thumbs").hidden = pics.length < 2;
-    $("pp-thumbs").innerHTML = pics.length < 2 ? "" : pics.map((x, i) => `<button type="button" data-i="${i}" aria-label="Show photo ${i + 1} of ${pics.length}"><img src="${esc(x.thumb || x.src)}" alt="" loading="lazy" decoding="async"></button>`).join("");
-    $("pp-thumbs").onclick = e => { const b = e.target.closest("button[data-i]"); if (b) show(+b.dataset.i); };
-    if (pics.length) show(0);
+      $("pp-thumbs").querySelectorAll("button").forEach(b => b.setAttribute("aria-current", b.dataset.i === String(i))); };
+    const few = pics.length < 2 && !hasPreview;
+    $("pp-thumbs").hidden = few;
+    $("pp-thumbs").innerHTML = few ? "" : pics.map((x, i) => `<button type="button" data-i="${i}" aria-label="Show photo ${i + 1} of ${pics.length}"><img src="${esc(x.thumb || x.src)}" alt="" loading="lazy" decoding="async"></button>`).join("")
+      + (hasPreview ? `<button type="button" class="pp-thumb-preview" data-preview aria-label="Show the color preview"><img src="${COLOR_PREVIEWS[p.id].dir}thumb.webp" alt="" decoding="async"><span>Preview</span></button>` : "");
+    $("pp-thumbs").onclick = e => { const b = e.target.closest("button[data-i]"); if (b) return show(+b.dataset.i); if (e.target.closest("[data-preview]")) openPreview(); };
+    if (previewOn()) { showPreview(true); openPreview(); } else if (pics.length) show(0);
+  }
+
+  // ---- Live color preview (2026-12-30) ----
+  const previewOn = () => !$("pp-preview").hidden;
+  function showPreview(on) {
+    $("pp-preview").hidden = $("pp-preview-tag").hidden = !on; $("pp-main").hidden = on;
+    $("pp-layout").classList.toggle("has-preview", on);
+    if (on) $("pp-thumbs").querySelectorAll("button").forEach(b => b.setAttribute("aria-current", "preview" in b.dataset));
+  }
+  // What's picked now, for each part: { name, typed, hex }. hex null = not picked yet, or typed by the customer ("Other"): it stays white.
+  function picks() {
+    const s = picker.state, hybrid = s.strings === HYBRID;
+    const one = (field, kind, brand) => { const v = s[field], typed = v === "__other"; return { name: typed ? "" : v, typed, hex: v && !typed ? swatchHex(kind, v, brand) : null }; };
+    return { main: one(hybrid ? "mains" : "strings", "strings"), cross: one(hybrid ? "crosses" : "strings", "strings"), grip: one("grip", "grip", s.grip_brand) };
+  }
+  async function openPreview() {
+    const id = product().id, c = lastPicks = picks();
+    preview ||= createColorPreview($("pp-preview"), COLOR_PREVIEWS[id]);
+    const ok = await preview.set({ main: c.main.hex, cross: c.cross.hex, grip: c.grip.hex });
+    if (!ok || previewFor !== id || c !== lastPicks) return; // couldn't load (the photo stays), or a newer pick is on its way
+    $("pp-preview-tag").textContent = Object.values(c).some(x => x.typed) ? "Preview. We match your typed color by hand." : "Color preview";
+    const say = x => x.typed ? "your own color" : x.name || "not picked yet";
+    $("pp-preview").setAttribute("aria-label", `Color preview of ${product().name}. Mains: ${say(c.main)}. Crosses: ${say(c.cross)}. Grip: ${say(c.grip)}.`);
+    if (!previewOn()) keepPlace(() => showPreview(true));
+  }
+  // The picture changes height on phones: keep the color that was just tapped where it was, and below the pinned picture.
+  function keepPlace(change) {
+    const el = document.activeElement?.closest?.("#pp-fields .sw-group"), y = el && el.getBoundingClientRect().top;
+    change(); if (!el) return;
+    scrollBy({ top: el.getBoundingClientRect().top - y, behavior: "instant" });
+    const pic = $("pp-preview").parentElement, gap = el.getBoundingClientRect().top - pic.getBoundingClientRect().bottom - 14;
+    if (previewOn() && getComputedStyle(pic).position === "sticky" && gap < 0) scrollBy({ top: gap, behavior: "smooth" });
+  }
+  // After every change in the picker: a newly picked color opens the preview; anything else only refreshes it when it's open.
+  function picksChanged() {
+    const p = product(); if (!p || !COLOR_PREVIEWS[p.id]) return;
+    const c = picks(), fresh = Object.keys(c).some(k => c[k].hex && c[k].hex !== lastPicks[k]?.hex);
+    if (fresh || previewOn()) openPreview(); else lastPicks = c;
   }
 
   // Product details for Google (2026-12-22): name, photos, price, stock, shipping and returns as schema.org JSON-LD.
@@ -102,7 +145,7 @@
     box.innerHTML = hits.length ? `We already make this one: ${hits.map(h => `<a href="product.html?p=${encodeURIComponent(slugify(h.name))}">${escH(h.name)} →</a>`).join(" or ")}` : "";
   }
   document.addEventListener("DOMContentLoaded", () => {
-    picker = createOptionsPicker($("pp-fields"), { onChange: () => price() });
+    picker = createOptionsPicker($("pp-fields"), { onChange: () => { price(); picksChanged(); } });
     // Wait for the live list so an old photo never flashes first (2026-12-24). The Custom page's photos are the site's own files, so it can draw at once.
     if (!slug || slug === "custom-mini-racquet") draw();
     whenCatalog(draw);
