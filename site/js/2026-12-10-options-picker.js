@@ -6,15 +6,17 @@
 //   Grip color:   swatches for the chosen brand only (shown once a brand is picked), plus "Other";
 //                 a typed ("Other") brand gets a text box for its color
 //   Finish:       dropdown, only when there's more than one
-// const picker = createOptionsPicker(rootElement, { onChange });
+//   Grommets:     two swatches, only for racquets listed in GROMMETS (products.js), e.g. the camo one
+// const picker = createOptionsPicker(rootElement, { onChange, productId: () => id });
 //   picker.draw()          draws (or redraws) the fields from picker.state, keeping the customer's picks
-//   picker.collect(need)   returns { strings, grip_brand?, grip, finish } or null after calling need(message, element)
+//   picker.collect(need)   returns { strings, grip_brand?, grip, finish, racquet? } (racquet = "Pink grommets") or null after calling need(message, element)
 //   picker.reset()         clears every pick
-function createOptionsPicker(root, { onChange = () => {} } = {}) {
+function createOptionsPicker(root, { onChange = () => {}, productId = () => null } = {}) {
   const OTHER = "__other";
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const clean = s => String(s || "").replace(/[<>"'`]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
-  const blank = () => ({ strings: "", strings_other: "", mains: "", mains_other: "", crosses: "", crosses_other: "", grip_brand: "", grip_brand_other: "", grip: "", grip_other: "", finish: "Standard" });
+  const blank = () => ({ strings: "", strings_other: "", mains: "", mains_other: "", crosses: "", crosses_other: "", grip_brand: "", grip_brand_other: "", grip: "", grip_other: "", grommet: "", finish: "Standard" });
+  const grommets = () => GROMMETS[productId()] || null;
   const state = blank();
   const q = sel => root.querySelector(sel);
   const field = n => q(`[name="${n}"]`);
@@ -73,7 +75,7 @@ function createOptionsPicker(root, { onChange = () => {} } = {}) {
     show("grip_other", state.grip === OTHER);
     const pick = (n, text) => { const el = q(`[data-pick="${n}"]`); if (el) el.textContent = text; };
     pick("strings", state.strings === HYBRID ? "Hybrid" : pickText("strings"));
-    pick("mains", pickText("mains")); pick("crosses", pickText("crosses")); pick("grip", pickText("grip"));
+    pick("mains", pickText("mains")); pick("crosses", pickText("crosses")); pick("grip", pickText("grip")); pick("grommet", pickText("grommet"));
     hybridDot();
   }
 
@@ -82,6 +84,7 @@ function createOptionsPicker(root, { onChange = () => {} } = {}) {
     for (const n of ["mains", "crosses"]) if (state[n] && state[n] !== OTHER && !VARIANTS.strings.includes(state[n])) state[n] = "";
     if (state.grip_brand && state.grip_brand !== OTHER && !VARIANTS.gripBrand.includes(state.grip_brand)) state.grip_brand = "";
     if (!(state.finish in VARIANTS.finish)) state.finish = "Standard";
+    const gr = grommets(); if (!gr?.[state.grommet]) state.grommet = "";
     root.innerHTML = `
       <fieldset class="sw-group" data-sw-strings><legend>String color: <span class="sw-pick" data-pick="strings"></span></legend>
         ${swatches("strings", VARIANTS.strings, "strings", null, "String color", hybridLead())}
@@ -96,6 +99,8 @@ function createOptionsPicker(root, { onChange = () => {} } = {}) {
           <option value="${OTHER}"${state.grip_brand === OTHER ? " selected" : ""}>Other (type it)</option></select>
         <input class="other-input" name="grip_brand_other" maxlength="40" placeholder="Type your grip brand" aria-label="Grip brand: type your own" value="${esc(state.grip_brand_other)}"></label>` : ""}
       <fieldset class="sw-group" data-sw-grip hidden></fieldset>
+      ${gr ? `<fieldset class="sw-group"><legend>Grommet color: <span class="sw-pick" data-pick="grommet"></span></legend>
+        <div class="sw-row" role="radiogroup" aria-label="Grommet color">${Object.entries(gr).map(([n, h]) => `<label class="sw" title="${esc(n)}"><input type="radio" name="grommet" value="${esc(n)}"${state.grommet === n ? " checked" : ""}><span class="sw-dot" style="background:${h}"></span><span class="visually-hidden">${esc(n)}</span></label>`).join("")}</div></fieldset>` : ""}
       ${finishes().length > 1 ? `<label>Finish<select name="finish">${finishes().map(([f, x]) => `<option value="${esc(f)}"${state.finish === f ? " selected" : ""}>${esc(f)}${x ? ` (+${money(x)})` : ""}</option>`).join("")}</select></label>` : ""}`;
     drawGrip(); sync();
   }
@@ -131,6 +136,7 @@ function createOptionsPicker(root, { onChange = () => {} } = {}) {
     }
     if (hasBrands()) { o.grip_brand = pick("grip_brand", "grip brand"); if (!o.grip_brand) return null; }
     o.grip = pick("grip", "grip color"); if (!o.grip) return null;
+    if (grommets()) { const g = pick("grommet", "grommet color"); if (!g) return null; o.racquet = `${g} grommets`; }
     return o;
   }
   const reset = () => { Object.assign(state, blank()); draw(); };

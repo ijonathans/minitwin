@@ -958,7 +958,8 @@ html:has(.header) { scroll-padding-top: calc(var(--bar-h) + 2rem); } /* links li
 /* Product page: live color preview (2026-12-30), js/2026-12-30-color-preview.js */
 .order-main { position: relative; }
 .pp-preview { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; max-height: min(72svh, 640px); object-fit: contain; border-radius: 20px; background: #EFEAE0; }
-.pp-preview-tag { position: absolute; left: .8rem; bottom: .8rem; max-width: calc(100% - 1.6rem); padding: .3rem .8rem; border-radius: 16px; background: rgba(255,255,255,.88); color: var(--green); font-size: .82rem; }
+.pp-preview-note { margin: 0; padding: .5rem .2rem 0; background: var(--chalk); color: var(--ink-soft); font-size: .88rem; line-height: 1.4; }
+.pp-preview-note button { padding: 0; border: 0; background: none; color: var(--green); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .pp-thumb-preview { position: relative; }
 .pp-thumb-preview span { position: absolute; inset: auto 0 0; padding: .2rem .1rem; background: rgba(250,247,241,.92); color: var(--green); font: 600 .72rem/1.25 var(--sans); text-align: center; }
 @media (max-width: 899px) { /* phones and tablets: the preview stays under the menu bar while you pick colors */

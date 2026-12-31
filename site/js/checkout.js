@@ -98,7 +98,7 @@ function renderMiniSummary() {
 let photoKeys = "";
 function renderPhotoFields() {
   const wrap = document.getElementById("photo-fields");
-  const need = Cart.items.filter(l => Cart.needsPhoto(l) || l.opts.racquet || PRODUCTS.find(x => x.id === l.id)?.brand === "Custom");
+  const need = Cart.items.filter(l => Cart.needsPhoto(l) || (l.opts.racquet && !isGrommets(l.opts.racquet)) || PRODUCTS.find(x => x.id === l.id)?.brand === "Custom");
   const keys = need.map(l => `${l.key}:${l.qty}`).join(",");
   if (keys === photoKeys) return; // don't wipe chosen files on unrelated cart changes
   photoKeys = keys;

@@ -66,7 +66,7 @@ const Cart = {
   },
   // "Racquet: 2024 Blade 98 · Strings: Red · Grip: Wilson Pro Overgrip, White" (HTML-escaped)
   describe(o) {
-    return escH(`${o.racquet ? `Racquet: ${o.racquet} · ` : ""}Strings: ${showOpt(o.strings)} · Grip: ${o.grip_brand ? `${showOpt(o.grip_brand)}, ` : ""}${showOpt(o.grip)}`
+    return escH(`${o.racquet ? `${isGrommets(o.racquet) ? "" : "Racquet: "}${o.racquet} · ` : ""}Strings: ${showOpt(o.strings)} · Grip: ${o.grip_brand ? `${showOpt(o.grip_brand)}, ` : ""}${showOpt(o.grip)}`
       + (o.finish && o.finish !== "Standard" ? ` · ${o.finish}` : ""));
   },
   needsPhoto(l) { return !!PRODUCTS.find(x => x.id === l.id)?.requiresPhoto; },

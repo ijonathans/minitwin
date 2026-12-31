@@ -58,7 +58,7 @@
   // ---- Live color preview (2026-12-30) ----
   const previewOn = () => !$("pp-preview").hidden;
   function showPreview(on) {
-    $("pp-preview").hidden = $("pp-preview-tag").hidden = !on; $("pp-main").hidden = on;
+    $("pp-preview").hidden = $("pp-preview-note").hidden = !on; $("pp-main").hidden = on;
     $("pp-layout").classList.toggle("has-preview", on);
     if (on) $("pp-thumbs").querySelectorAll("button").forEach(b => b.setAttribute("aria-current", "preview" in b.dataset));
   }
@@ -66,17 +66,20 @@
   function picks() {
     const s = picker.state, hybrid = s.strings === HYBRID;
     const one = (field, kind, brand) => { const v = s[field], typed = v === "__other"; return { name: typed ? "" : v, typed, hex: v && !typed ? swatchHex(kind, v, brand) : null }; };
-    return { main: one(hybrid ? "mains" : "strings", "strings"), cross: one(hybrid ? "crosses" : "strings", "strings"), grip: one("grip", "grip", s.grip_brand) };
+    return { main: one(hybrid ? "mains" : "strings", "strings"), cross: one(hybrid ? "crosses" : "strings", "strings"), grip: one("grip", "grip", s.grip_brand),
+      ...(GROMMETS[product().id] ? { grom: { name: s.grommet, typed: false, hex: GROMMETS[product().id][s.grommet] || null } } : {}) };
   }
   async function openPreview() {
     const id = product().id, c = lastPicks = picks();
     preview ||= createColorPreview($("pp-preview"), COLOR_PREVIEWS[id]);
-    const ok = await preview.set({ main: c.main.hex, cross: c.cross.hex, grip: c.grip.hex });
+    const ok = await preview.set({ main: c.main.hex, cross: c.cross.hex, grip: c.grip.hex, band: bandColor(COLOR_PREVIEWS[id], picker.state.grip_brand), grom: c.grom?.hex || "#2c2d35" });
     if (!ok || previewFor !== id || c !== lastPicks) return; // couldn't load (the photo stays), or a newer pick is on its way
-    $("pp-preview-tag").textContent = Object.values(c).some(x => x.typed) ? "Preview. We match your typed color by hand." : "Color preview";
     const say = x => x.typed ? "your own color" : x.name || "not picked yet";
-    $("pp-preview").setAttribute("aria-label", `Color preview of ${product().name}. Mains: ${say(c.main)}. Crosses: ${say(c.cross)}. Grip: ${say(c.grip)}.`);
-    if (!previewOn()) keepPlace(() => showPreview(true));
+    $("pp-preview").setAttribute("aria-label", `3D render of ${product().name}. Mains: ${say(c.main)}. Crosses: ${say(c.cross)}. Grip: ${say(c.grip)}.${c.grom ? ` Grommets: ${say(c.grom)}.` : ""}`);
+    keepPlace(() => { // the note can take a second line
+      $("pp-preview-typed").textContent = Object.values(c).some(x => x.typed) ? " We match your typed color by hand." : "";
+      if (!previewOn()) showPreview(true);
+    });
   }
   // The picture changes height on phones: keep the color that was just tapped where it was, and below the pinned picture.
   function keepPlace(change) {
@@ -145,7 +148,8 @@
     box.innerHTML = hits.length ? `We already make this one: ${hits.map(h => `<a href="product.html?p=${encodeURIComponent(slugify(h.name))}">${escH(h.name)} →</a>`).join(" or ")}` : "";
   }
   document.addEventListener("DOMContentLoaded", () => {
-    picker = createOptionsPicker($("pp-fields"), { onChange: () => { price(); picksChanged(); } });
+    picker = createOptionsPicker($("pp-fields"), { onChange: () => { price(); picksChanged(); }, productId: () => product()?.id });
+    $("pp-see-photos").addEventListener("click", () => $("pp-thumbs").querySelector("[data-i]")?.click()); // under the 3D preview
     // Wait for the live list so an old photo never flashes first (2026-12-24). The Custom page's photos are the site's own files, so it can draw at once.
     if (!slug || slug === "custom-mini-racquet") draw();
     whenCatalog(draw);

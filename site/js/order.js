@@ -88,7 +88,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     document.body.append(dlg);
-    picker = createOptionsPicker($("pm-fields"), { onChange: () => { $("pm-msg").hidden = true; price(); } });
+    picker = createOptionsPicker($("pm-fields"), { onChange: () => { $("pm-msg").hidden = true; price(); }, productId: () => current?.id });
     $("pm-name").tabIndex = -1;
     dlg.querySelector(".pm-close").addEventListener("click", close);
     dlg.addEventListener("click", e => { if (e.target === dlg) close(); }); // tap outside the card

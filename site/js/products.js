@@ -19,6 +19,10 @@ const VARIANTS = {
     grip: { "|Blue": "#1f5fbf", "|Teal": "#14a3a3", "|Yellow": "#f3df45", "|Pink": "#f39cc3", "|Black": "#1c1c1c", "|White": "#f6f5ef", "|Neon Green": "#5cf02a", "|Tourna Blue": "#7fb3e3" },
   },
 };
+// Racquets that come with a choice of grommet color (2026-12-30): product id -> { color: swatch }.
+// The choice is saved with the order as "Pink grommets" in the item's racquet text, so orders and emails show "Black Camo Power 2025: Pink grommets".
+const GROMMETS = { "power-black-camo-power-2025": { Blue: "#3a9ad8", Pink: "#f0609c" } };
+const isGrommets = v => / grommets$/.test(v || "");
 // Swatch color for a string or grip color (null = none set).
 const swatchHex = (kind, label, brand) => kind === "grip"
   ? (VARIANTS.hex.grip[`${brand || ""}|${label}`] ?? VARIANTS.hex.grip[`|${label}`] ?? null)
